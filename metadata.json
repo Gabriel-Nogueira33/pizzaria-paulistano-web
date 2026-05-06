@@ -1,0 +1,6 @@
+{
+  "name": "Pizzaria Paulistano | Delivery Express",
+  "description": "Sistema de delivery com carrinho, histórico de pedidos, login via Google e integração com WhatsApp.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["auth", "database"]
+}

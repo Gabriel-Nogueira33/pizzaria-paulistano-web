@@ -1,0 +1,64 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A menu item available for order.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Name of the product." },
+        "price": { "type": "number", "description": "Price in cents." },
+        "description": { "type": "string", "description": "Short description of the ingredients or product." },
+        "category": { "type": "string", "description": "Product category (e.g., Pizza, Beverage)." },
+        "imageUrl": { "type": "string", "description": "URL of the product image." }
+      },
+      "required": ["name", "price", "category"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A customer order submitted via the landing page.",
+      "type": "object",
+      "properties": {
+        "customerName": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "string" },
+        "items": {
+          "type": "array",
+          "description": "List of products ordered."
+        },
+        "total": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "preparing", "delivered", "cancelled"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerName", "phone", "items", "total", "status", "createdAt"]
+    },
+    "BusinessSetting": {
+      "title": "Business Setting",
+      "description": "General settings for the business owner.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "whatsapp": { "type": "string" },
+        "instagram": { "type": "string" },
+        "address": { "type": "string" },
+        "city": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "products/{productId}": {
+      "schema": "Product",
+      "description": "Menu products"
+    },
+    "orders/{orderId}": {
+      "schema": "Order",
+      "description": "Customer orders"
+    },
+    "settings/{settingId}": {
+      "schema": "BusinessSetting",
+      "description": "Business configuration"
+    }
+  }
+}
