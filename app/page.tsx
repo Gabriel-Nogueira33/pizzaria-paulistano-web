@@ -1,714 +1,504 @@
 'use client';
 
-import { motion } from 'motion/react';
-import { ShoppingBag, ChevronRight, CheckCircle, Smartphone, Search, Share2, Clock, Info, User, Home, ReceiptText, ShoppingCart, Database, LogIn, Mail, Lock, Plus, Minus, Trash2 } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { 
+  Search, Share2, ShoppingCart, 
+  Plus, Minus, X, Home as HomeIcon,
+  ClipboardList, User, Info, Clock, ExternalLink
+} from 'lucide-react';
 import Image from 'next/image';
-import { useState, useEffect, useCallback } from 'react';
-import { db, auth } from '@/lib/firebase';
-import { collection, query, onSnapshot, addDoc, serverTimestamp, where, orderBy } from 'firebase/firestore';
-import { signInWithPopup, GoogleAuthProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from 'firebase/auth';
-import { useCart } from '@/hooks/use-cart';
-import { format } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
 
+import { useCart } from '../hooks/use-cart';
+
+// Custom data reflecting the screenshots
 const CATEGORIES = [
-  'Destaques', 
-  'Pizzas Grandes Salgadas', 
-  'Pizzas Grandes Doces', 
-  'Pizza Broto Salgada', 
-  'Pizza Broto Doce', 
-  'Fogazzas',
-  'Fogazzas Doces', 
-  'Esfihas Salgadas', 
-  'Esfihas Doces',
-  'Açai',
-  'Bebidas'
+  { id: 'mais-pedidos', name: '🏆 Mais Pedidos', type: 'scroll' },
+  { id: 'promo', name: '💥 Promoções', type: 'list' },
+  { id: 'pizzas', name: '🍕 Pizzas Grandes', type: 'list' },
+  { id: 'fogazzas-salgadas', name: '🥟 Fogazzas Salgadas', type: 'list' },
+  { id: 'fogazzas-doces', name: '🍬 Fogazzas Doces', type: 'list' },
+  { id: 'esfihas-salgadas', name: '🥙 Esfihas Salgadas', type: 'list' },
+  { id: 'esfihas-doces', name: '🍭 Esfihas Doces', type: 'list' },
+  { id: 'acai-sorvetes', name: '🍧 Açai e Sorvetes', type: 'list' },
+  { id: 'bebidas', name: '🥤 Bebidas', type: 'list' }
 ];
 
-export default function HomePage() {
-  const { items, addItem, addItems, updateQuantity, total, clearCart } = useCart();
-  const [products, setProducts] = useState<any[]>([]);
-  const [orders, setOrders] = useState<any[]>([]);
-  const [activeCategory, setActiveCategory] = useState('Destaques');
-  const [isOrdering, setIsOrdering] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [orderStatus, setOrderStatus] = useState<'idle' | 'success' | 'error' | 'checkout'>('idle');
-  const [showOrders, setShowOrders] = useState(false);
+const PRODUCTS = [
+  // Mais Pedidos
+  { id: 'mp1', name: 'Pizza Grande (Até 3 Sabores)', category: 'mais-pedidos', price: 3699, image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?q=80&w=400', description: '8 fatias generosas com massa artesanal', meta: 'A partir de' },
+  { id: 'mp2', name: 'Coca-Cola 2L', category: 'mais-pedidos', price: 1500, image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?q=80&w=400', description: 'Original 2 Litros bem gelada' },
+  { id: 'mp3', name: 'Dolly Guaraná 2L', category: 'mais-pedidos', price: 900, image: 'https://images.unsplash.com/photo-1624552184280-9e9631bbeee9?q=80&w=400', description: 'O sabor brasileiro, garrafa 2L' },
+  { id: 'mp4', name: 'Esfiha Calabresa c/ Cebola', category: 'mais-pedidos', price: 350, image: 'https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?q=80&w=400', description: 'Calabresa moída com cebola picadinha' },
+  { id: 'mp5', name: 'Fogazza Aeromoça', category: 'mais-pedidos', price: 3000, image: 'https://images.unsplash.com/photo-1526016017255-333e695d8719?q=80&w=400', description: 'Bacon, frango, mussarela e requeijão' },
+
+  // Promoções
+  { id: 'pr1', name: 'Combo Paulistano', category: 'promo', price: 4000, image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?q=80&w=400', description: 'Na compra de 2 pizzas grandes leve um Dolly 2L', promo: 'NA COMPRA DE 2 PIZZAS GRANDES LEVE UM DOLY 2 LITROS 💥 PROMO' },
+
+  // Pizzas
+  { id: 'pg1', name: 'Pizza Grande Salgada', category: 'pizzas', price: 3699, image: 'https://images.unsplash.com/photo-1574071318508-1cdbad80ad38?q=80&w=400', description: 'Até 3 sabores e 8 fatias', meta: 'A partir de' },
+  { id: 'pg2', name: 'Pizza Grande Doce', category: 'pizzas', price: 4400, image: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?q=80&w=400', description: 'Até 3 sabores e 8 fatias', meta: 'A partir de' },
+  { id: 'pg3', name: 'Pizza Broto Salgada', category: 'pizzas', price: 3100, image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?q=80&w=400', description: 'Até 2 sabores e 4 fatias', meta: 'A partir de' },
+  { id: 'pg4', name: 'Pizza Broto Doce', category: 'pizzas', price: 3600, image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?q=80&w=400', description: 'Até 2 sabores e 4 fatias', meta: 'A partir de' },
+
+  // Fogazzas Salgadas
+  { id: 'fs1', name: 'Fogazza Aeromoça', category: 'fogazzas-salgadas', price: 3000, image: 'https://images.unsplash.com/photo-1526016017255-333e695d8719?q=80&w=400', description: 'Bacon, frango, mussarela e requeijão' },
+  { id: 'fs2', name: 'Fogazza Americana', category: 'fogazzas-salgadas', price: 3000, image: 'https://images.unsplash.com/photo-1517433670267-08bbd4be890f?q=80&w=400', description: 'Bacon, ervilha, mussarela, ovos e presunto' },
+  { id: 'fs3', name: 'Fogazza À Moda da Casa', category: 'fogazzas-salgadas', price: 3000, image: 'https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?q=80&w=400', description: 'Bacon, calabresa, champignon, ovos e presunto' },
+  { id: 'fs4', name: 'Fogazza Carne Seca', category: 'fogazzas-salgadas', price: 3000, image: 'https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?q=80&w=400', description: 'Carne seca, cebola e mussarela' },
+  { id: 'fs5', name: 'Fogazza Cinco Queijos', category: 'fogazzas-salgadas', price: 3000, image: 'https://images.unsplash.com/photo-1634422298391-e4f8c170db06?q=80&w=400', description: 'Mussarela, provolone, parmesão, gorgonzola e requeijão' },
+  { id: 'fs6', name: 'Fogazza Baiana c/ Mussarela', category: 'fogazzas-salgadas', price: 3000, image: 'https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?q=80&w=400', description: 'Calabresa moída, mussarela, ovos e pimenta' },
+
+  // Fogazzas Doces
+  { id: 'fd1', name: 'Fogazza Bis', category: 'fogazzas-doces', price: 3000, image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?q=80&w=400', description: 'Chocolate ao leite coberto com Bis preto' },
+  { id: 'fd2', name: 'Fogazza Brigadeiro', category: 'fogazzas-doces', price: 3000, image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?q=80&w=400', description: 'Brigadeiro tradicional com granulado' },
+  { id: 'fd3', name: 'Fogazza Choconana', category: 'fogazzas-doces', price: 3000, image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?q=80&w=400', description: 'Chocolate com banana fatiada' },
+  { id: 'fd4', name: 'Fogazza Kit Kat', category: 'fogazzas-doces', price: 3000, image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?q=80&w=400', description: 'Chocolate ao leite e pedaços de Kit Kat' },
+  { id: 'fd5', name: 'Fogazza Sensação', category: 'fogazzas-doces', price: 3000, image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?q=80&w=400', description: 'Chocolate ao leite com morangos frescos' },
+
+  // Esfihas Salgadas
+  { id: 'es1', name: 'Esfiha Calabresa c/ Cebola', category: 'esfihas-salgadas', price: 350, image: 'https://images.unsplash.com/photo-1506354666786-959d6d497f1a?q=80&w=400', description: 'Calabresa moída with cebola' },
+  { id: 'es2', name: 'Esfiha Carne c/ Catupiry', category: 'esfihas-salgadas', price: 440, image: 'https://images.unsplash.com/photo-1506354666786-959d6d497f1a?q=80&w=400', description: 'Carne temperada com requeijão Catupiry' },
+  { id: 'es3', name: 'Esfiha Frango c/ Cheddar', category: 'esfihas-salgadas', price: 440, image: 'https://images.unsplash.com/photo-1506354666786-959d6d497f1a?q=80&w=400', description: 'Frango desfiado com queijo cheddar' },
+  { id: 'es4', name: 'Esfiha Atum c/ Cebola', category: 'esfihas-salgadas', price: 430, image: 'https://images.unsplash.com/photo-1506354666786-959d6d497f1a?q=80&w=400', description: 'Atum selecionado with cebola fresca' },
+  { id: 'es5', name: 'Esfiha Carne', category: 'esfihas-salgadas', price: 250, image: 'https://images.unsplash.com/photo-1506354666786-959d6d497f1a?q=80&w=400', description: 'Carne temperada tradicional' },
+
+  // Esfihas Doces
+  { id: 'ed1', name: 'Esfiha Romeu e Julieta', category: 'esfihas-doces', price: 500, image: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?q=80&w=400', description: 'Queijo com goiabada' },
+  { id: 'ed2', name: 'Esfiha Brigadeiro', category: 'esfihas-doces', price: 500, image: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?q=80&w=400', description: 'Chocolate cremoso com granulado' },
+  { id: 'ed3', name: 'Esfiha Kit Kat', category: 'esfihas-doces', price: 590, image: 'https://images.unsplash.com/photo-1565299585323-38d6b0865b47?q=80&w=400', description: 'Chocolate com pedaços de Kit Kat' },
+
+  // Açai e Sorvetes
+  { id: 'as1', name: 'Açai 500ml', category: 'acai-sorvetes', price: 2000, image: 'https://images.unsplash.com/photo-1590301157890-4810ed352733?q=80&w=400', description: 'Copo de 500ml de açai cremoso' },
+  { id: 'as2', name: 'Barca de Açai', category: 'acai-sorvetes', price: 3500, image: 'https://images.unsplash.com/photo-1590301157890-4810ed352733?q=80&w=400', description: 'Barca completa com frutas e caldas' },
+  { id: 'as3', name: 'Roleta de Açai', category: 'acai-sorvetes', price: 4500, image: 'https://images.unsplash.com/photo-1590301157890-4810ed352733?q=80&w=400', description: 'Roleta variada com diversos toppings' },
+  { id: 'as4', name: 'Sorvete no Copo', category: 'acai-sorvetes', price: 1200, image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?q=80&w=400', description: 'Diversos sabores artesanais' },
+
+  // Bebidas
+  { id: 'b1', name: 'Coca-Cola 350ml', category: 'bebidas', price: 600, image: 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?q=80&w=400', description: 'Lata gelada' },
+  { id: 'b2', name: 'Fanta Laranja 350ml', category: 'bebidas', price: 600, image: 'https://images.unsplash.com/photo-1624552184280-9e9631bbeee9?q=80&w=400', description: 'Lata gelada' },
+  { id: 'b3', name: 'Dolly Guaraná 2L', category: 'bebidas', price: 900, image: 'https://images.unsplash.com/photo-1624552184280-9e9631bbeee9?q=80&w=400', description: 'Garrafa 2 litros' },
+  { id: 'b4', name: 'Dolly Limão 2L', category: 'bebidas', price: 900, image: 'https://images.unsplash.com/photo-1624552184280-9e9631bbeee9?q=80&w=400', description: 'Garrafa 2 litros' },
+  { id: 'b5', name: 'Guaraná Antarctica 2L', category: 'bebidas', price: 1300, image: 'https://images.unsplash.com/photo-1624552184280-9e9631bbeee9?q=80&w=400', description: 'Garrafa 2 litros' },
+  { id: 'b6', name: 'Água Mineral 500ml', category: 'bebidas', price: 300, image: 'https://images.unsplash.com/photo-1523363345479-ca02175aeb90?q=80&w=400', description: 'Com ou sem gás' }
+];
+
+export default function Home() {
+  const [mounted, setMounted] = useState(false);
+  const { items: cart, addItem, updateQuantity } = useCart();
+  const [activeCategory, setActiveCategory] = useState(CATEGORIES[0].id);
   const [showCart, setShowCart] = useState(false);
   
-  // Auth state for checkout
-  const [user, setUser] = useState<any>(null);
-  const [guestName, setGuestName] = useState('');
-  const [guestPhone, setGuestPhone] = useState('');
-  const [address, setAddress] = useState('');
-  const [number, setNumber] = useState('');
-  const [neighborhood, setNeighborhood] = useState('');
-  const [complement, setComplement] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [authError, setAuthError] = useState('');
-  const [isRegistering, setIsRegistering] = useState(false);
-  const [isGuest, setIsGuest] = useState(false);
-
-  // Helper to format phone as (00) 00000-0000
-  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const formatted = e.target.value.replace(/[^\d]/g, '');
-    if (formatted.length <= 11) {
-      setGuestPhone(formatted.replace(/^(\d{2})(\d{5})(\d{4}).*/, '($1) $2-$3'));
-    }
-  };
-
   useEffect(() => {
-    const unsubAuth = onAuthStateChanged(auth, (u) => setUser(u));
-    
-    const q = query(collection(db, 'products'));
-    const unsub = onSnapshot(q, (snapshot) => {
-      setProducts(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-      setLoading(false);
-    });
-    return () => {
-      unsubAuth();
-      unsub();
+    setMounted(true);
+    const handleScroll = () => {
+      const sections = CATEGORIES.map(c => document.getElementById(c.id));
+      const scrollPos = window.scrollY + 150;
+      
+      for (let i = sections.length - 1; i >= 0; i--) {
+        const section = sections[i];
+        if (section && section.offsetTop <= scrollPos) {
+          setActiveCategory(CATEGORIES[i].id);
+          break;
+        }
+      }
     };
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  useEffect(() => {
-    if (!user) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setOrders([]);
-      return;
-    }
+  const scrollToCategory = (id: string) => {
+    const element = document.getElementById(id);
+    if (element) {
+      const offset = 120;
+      const bodyRect = document.body.getBoundingClientRect().top;
+      const elementRect = element.getBoundingClientRect().top;
+      const elementPosition = elementRect - bodyRect;
+      const offsetPosition = elementPosition - offset;
 
-    const q = query(
-      collection(db, 'orders'),
-      where('userId', '==', user.uid),
-      orderBy('createdAt', 'desc')
-    );
-
-    const unsub = onSnapshot(q, (snapshot) => {
-      setOrders(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    });
-
-    return () => unsub();
-  }, [user]);
-
-  const handleOrderInitiation = () => {
-    if (items.length === 0) return;
-    setShowCart(true);
-  };
-
-  const handleCheckoutClick = () => {
-    setShowCart(false);
-    if (!user) {
-      setOrderStatus('checkout');
-    } else {
-      setIsGuest(true); // Treat authenticated users as guests for the address form for now if they don't have it saved
+      window.scrollTo({
+        top: offsetPosition,
+        behavior: 'smooth'
+      });
     }
   };
 
-  const handleGoogleLogin = async () => {
-    setAuthError('');
-    try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
-      // After login, it will stay in checkout but with user context
-    } catch (err: any) {
-      setAuthError('Falha no login com Google. Tente novamente.');
-    }
-  };
+  const total = cart.reduce((acc, c) => acc + (c.price * c.quantity), 0);
 
-  const handleEmailAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    try {
-      if (isRegistering) {
-        await createUserWithEmailAndPassword(auth, email, password);
-      } else {
-        await signInWithEmailAndPassword(auth, email, password);
-      }
-    } catch (err: any) {
-      console.error('Auth error:', err.code, err.message);
-      if (err.code === 'auth/operation-not-allowed') {
-        setAuthError('O login por E-mail/Senha não está ativado no Firebase Console. Por favor, ative-o em Authentication > Sign-in method.');
-      } else if (err.code === 'auth/wrong-password') {
-        setAuthError('Senha incorreta. Tente novamente.');
-      } else if (err.code === 'auth/user-not-found') {
-        setAuthError('Usuário não encontrado. Verifique o e-mail ou cadastre-se.');
-      } else if (err.code === 'auth/email-already-in-use') {
-        setAuthError('Este e-mail já está sendo usado por outra conta.');
-      } else if (err.code === 'auth/weak-password') {
-        setAuthError('A senha deve ter pelo menos 6 caracteres.');
-      } else {
-        setAuthError('Erro ao processar: ' + (err.message || 'Verifique seus dados.'));
-      }
-    }
-  };
-
-  const processFinalOrder = useCallback(async (orderDataExtra: { name: string, phone: string, address: string, number: string, neighborhood: string, complement?: string }) => {
-    setIsOrdering(true);
-    try {
-      const fullAddress = `${orderDataExtra.address}, ${orderDataExtra.number} - ${orderDataExtra.neighborhood}${orderDataExtra.complement ? ` (${orderDataExtra.complement})` : ''}`;
-      
-      const orderData = {
-        items: items.map(i => ({ id: i.id, name: i.name, price: i.price, quantity: i.quantity })),
-        total,
-        userId: user?.uid || 'guest',
-        status: 'pending',
-        createdAt: serverTimestamp(),
-        customerName: orderDataExtra.name,
-        phone: orderDataExtra.phone,
-        address: fullAddress,
-      };
-      await addDoc(collection(db, 'orders'), orderData);
-      
-      const msg = `Olá! Meu nome é ${orderData.customerName}.\nGostaria de confirmar meu pedido:\n${items.map(i => `- ${i.quantity}x ${i.name}`).join('\n')}\n\n📍 Endereço: ${fullAddress}\n📞 Contato: ${orderData.phone}\n💰 Total: R$ ${(total/100).toFixed(2)}`;
-      const whatsappUrl = `https://wa.me/5511999999999?text=${encodeURIComponent(msg)}`;
-      
-      setOrderStatus('success');
-      clearCart();
-      
-      setTimeout(() => {
-        window.open(whatsappUrl, '_blank');
-      }, 1000);
-    } catch (error: any) {
-      console.error('Order process error:', error?.message || String(error));
-      setOrderStatus('error');
-    } finally {
-      setIsOrdering(false);
-    }
-  }, [items, total, user, clearCart]);
-
-  const handleReorder = (order: any) => {
-    addItems(order.items);
-    setShowOrders(false);
-    setActiveCategory('Destaques');
-  };
-
-  // Automatically transition to guest form if user logged in during checkout modal
-  useEffect(() => {
-    if (user && orderStatus === 'checkout' && !isGuest) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsGuest(true);
-    }
-  }, [user, orderStatus, isGuest]);
+  if (!mounted) return null;
 
   return (
-    <main className="relative min-h-screen bg-white pb-24 font-sans">
-      <header className="bg-[#0091FF] text-white px-6 py-4 flex items-center justify-between shadow-md sticky top-0 z-50">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center p-1 overflow-hidden shadow-inner">
-             <Image src="https://picsum.photos/seed/pizza-logo/100/100" alt="Logo" width={40} height={40} className="rounded-full" referrerPolicy="no-referrer" />
-          </div>
-          <h1 className="font-display font-bold text-lg tracking-tight uppercase">Pizzaria Paulistano</h1>
-        </div>
-        <div className="flex items-center gap-4">
-          <button className="p-2 hover:bg-white/10 rounded-full transition-colors">
-            <Search className="w-5 h-5" />
-          </button>
-          <button className="p-2 hover:bg-white/10 rounded-full transition-colors">
-            <Share2 className="w-5 h-5" />
-          </button>
-        </div>
-      </header>
-
-      <div className="px-6 py-3 border-b border-zinc-100 flex items-center justify-between text-xs font-medium text-zinc-500 bg-zinc-50/50">
-        <div className="flex items-center gap-4">
-          <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-green-500" /> Aberto até 23h30</span>
-          <span>• Sem pedido mínimo</span>
-        </div>
-        <button className="text-[#0091FF] font-bold">Perfil da loja</button>
-      </div>
-
-      <section className="px-6 py-8 overflow-hidden">
-        <h2 className="text-lg font-bold mb-4 px-2">Mais Pedidos</h2>
-        <div className="flex gap-4 overflow-x-auto pb-4 no-scrollbar">
-          {products.slice(0, 4).map((p) => (
-            <div key={p.id} className="min-w-[280px] bg-white border border-zinc-100 rounded-2xl p-4 shadow-sm flex gap-4 items-center">
-              <div className="w-20 h-20 relative flex-shrink-0">
-                <Image 
-                  src={`https://picsum.photos/seed/${p.id}/200/200`} 
-                  alt={p.name} 
-                  fill 
-                  className="rounded-xl object-cover" 
-                  referrerPolicy="no-referrer"
-                />
-              </div>
-              <div className="flex-1 overflow-hidden">
-                <h3 className="font-bold text-sm truncate">{p.name}</h3>
-                <p className="text-zinc-500 text-xs mt-1">A partir de</p>
-                <p className="text-sm font-bold text-[#0091FF]">R$ {(p.price/100).toFixed(2).replace('.', ',')}</p>
-                <button 
-                  onClick={() => addItem(p)}
-                  className="mt-2 text-[#0091FF] text-xs font-bold hover:underline"
-                >
-                  Adicionar ao carrinho
-                </button>
+    <main className="min-h-screen bg-[#FDFCFB] pb-32 selection:bg-red-500 selection:text-white font-sans text-[#2D1B14]">
+      {/* Hero Section with Wood-fired Oven Background */}
+      <section className="relative h-[70vh] flex items-center justify-center overflow-hidden">
+        <Image 
+          src="https://images.unsplash.com/photo-1595854341625-f33ee10dbf94?q=80&w=1200"
+          alt="Forno de Pizza Profissional"
+          fill
+          className="object-cover scale-110 brightness-[0.8] saturate-[1.2]"
+          priority
+          referrerPolicy="no-referrer"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black/70 via-black/40 to-[#FDFCFB]" />
+        
+        <div className="relative z-10 text-center px-6">
+          <motion.div
+            initial={{ opacity: 0, y: 30 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex flex-col items-center"
+          >
+            <div className="w-24 h-24 bg-white rounded-full p-2 shadow-2xl mb-6 flex items-center justify-center">
+              <div className="relative w-full h-full rounded-full overflow-hidden">
+                <Image src="https://images.unsplash.com/photo-1513104890138-7c749659a591?q=80&w=200" alt="Logo" fill className="object-cover" />
               </div>
             </div>
+            <h1 className="text-4xl md:text-6xl font-black text-white tracking-tighter mb-2">PAULISTANO</h1>
+            <p className="text-white/80 font-medium tracking-widest text-xs uppercase mb-8">Pizzaria & Gelateria Premium</p>
+            
+            <div className="flex items-center gap-6 text-white text-sm font-bold">
+              <span className="flex items-center gap-2 bg-black/20 backdrop-blur-md px-4 py-2 rounded-full border border-white/10">
+                <Clock size={16} className="text-amber-400" /> Aberto até 23:30
+              </span>
+              <span className="flex items-center gap-2 bg-black/20 backdrop-blur-md px-4 py-2 rounded-full border border-white/10">
+                Entrega 40-55 min
+              </span>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* Sticky Header with Categories */}
+      <nav className="sticky top-0 z-40 bg-white/95 backdrop-blur-md shadow-[0_1px_3px_rgba(0,0,0,0.02)] border-b border-gray-100">
+        <div className="max-w-4xl mx-auto flex overflow-x-auto no-scrollbar py-3 px-4 gap-3">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => scrollToCategory(cat.id)}
+              className={`flex-shrink-0 px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-[0.15em] transition-all duration-300 border-2 ${
+                activeCategory === cat.id 
+                ? 'bg-[#ED1C24] text-white border-[#ED1C24] shadow-lg shadow-red-100 scale-105' 
+                : 'text-gray-400 border-transparent hover:border-gray-100 hover:bg-gray-50'
+              }`}
+            >
+              {cat.name}
+            </button>
           ))}
         </div>
-      </section>
-
-      <nav className="sticky top-[68px] z-40 bg-white border-b border-zinc-100 px-6 overflow-x-auto no-scrollbar flex items-center gap-8 shadow-sm">
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => {
-              setActiveCategory(cat);
-              document.getElementById(`category-${cat}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}
-            className={`py-4 text-sm font-bold whitespace-nowrap border-b-2 transition-all ${
-              activeCategory === cat ? 'border-[#0091FF] text-[#0091FF]' : 'border-transparent text-zinc-400 font-medium'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
       </nav>
 
-      {/* Product List - One long vertical list with headers */}
-      <section className="px-6 py-6 space-y-12">
-        {loading ? (
-          <div className="py-20 flex flex-col items-center justify-center space-y-4">
-            <div className="w-8 h-8 border-3 border-[#0091FF] border-t-transparent rounded-full animate-spin"></div>
-            <p className="text-zinc-400 text-sm">Carregando cardápio...</p>
+      <div className="max-w-4xl mx-auto px-6 py-12">
+        {/* Recently Ordered / Peça de novo */}
+        <section className="mb-16">
+          <div className="flex items-center justify-between mb-8">
+            <h2 className="text-2xl font-black tracking-tight text-[#2D1B14]">Peça de novo</h2>
+            <div className="w-12 h-px bg-gray-200" />
           </div>
-        ) : CATEGORIES.map((category) => {
-          const categoryProducts = products.filter(p => p.category === category);
-          if (categoryProducts.length === 0 && category !== 'Destaques') return null;
-          
-          return (
-            <div key={category} id={`category-${category}`} className="scroll-mt-32">
-              <h2 className="text-xl font-black text-zinc-900 mb-6 flex items-center gap-2">
-                {category}
-                <div className="h-px bg-zinc-100 flex-1 ml-2" />
-              </h2>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {(category === 'Destaques' ? products.slice(0, 4) : categoryProducts).map((product) => (
-                  <motion.div
-                    layout
-                    key={product.id + category}
-                    className="bg-white p-4 rounded-2xl border border-zinc-100 shadow-sm flex gap-4 hover:shadow-md transition-shadow group cursor-pointer"
-                    onClick={() => addItem(product)}
-                  >
-                    <div className="flex-1 flex flex-col justify-between overflow-hidden">
-                      <div>
-                        <h3 className="font-bold text-zinc-900 leading-tight group-hover:text-[#0091FF] transition-colors">{product.name}</h3>
-                        <p className="text-zinc-500 text-xs mt-1 leading-relaxed line-clamp-2">
-                          {product.description || 'Produto artesanal com ingredientes selecionados.'}
-                        </p>
-                      </div>
-                      <div className="mt-4">
-                        <p className="text-zinc-400 text-[10px] font-bold uppercase tracking-wider">A partir de</p>
-                        <p className="text-lg font-black text-zinc-900">R$ {(product.price / 100).toFixed(2).replace('.', ',')}</p>
-                      </div>
+          <div className="flex overflow-x-auto no-scrollbar gap-4 pb-4">
+            {PRODUCTS.slice(0, 3).map((product) => (
+              <motion.div 
+                key={`recent-${product.id}`}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => addItem(product)}
+                className="flex-shrink-0 w-[280px] bg-white border border-gray-100 rounded-2xl p-4 flex gap-4 shadow-sm cursor-pointer hover:shadow-md transition-shadow"
+              >
+                <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-gray-50 flex-shrink-0">
+                  <Image src={product.image} alt={product.name} fill className="object-cover" referrerPolicy="no-referrer" />
+                </div>
+                <div className="flex flex-col justify-center">
+                  <p className="text-[10px] font-black uppercase text-amber-600 mb-0.5">Último pedido</p>
+                  <h3 className="text-xs font-black text-[#2D1B14] line-clamp-1">{product.name}</h3>
+                  <button className="text-[11px] text-[#ED1C24] font-black mt-1">Repetir item</button>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </section>
+
+        {/* Special Offers / Featured */}
+        <section id="mais-pedidos" className="mb-16 scroll-mt-32">
+          <div className="flex items-center justify-between mb-8">
+            <h2 className="text-2xl font-black tracking-tight text-[#2D1B14]">Destaques da Casa</h2>
+            <div className="w-12 h-0.5 bg-amber-400" />
+          </div>
+          <div className="flex overflow-x-auto no-scrollbar gap-6 pb-4">
+            {PRODUCTS.filter(p => p.category === 'mais-pedidos').map((product) => (
+              <motion.div 
+                key={product.id}
+                whileTap={{ scale: 0.98 }}
+                onClick={() => addItem(product)}
+                className="flex-shrink-0 w-[240px] bg-white rounded-[2rem] p-5 shadow-sm border border-gray-100 relative group cursor-pointer hover:shadow-xl transition-all"
+              >
+                <div className="relative aspect-square rounded-2xl overflow-hidden mb-4 shadow-inner">
+                  <Image src={product.image} alt={product.name} fill className="object-cover group-hover:scale-110 transition-transform duration-700" referrerPolicy="no-referrer" />
+                </div>
+                <h3 className="text-sm font-black text-[#2D1B14] mb-1">{product.name}</h3>
+                <p className="text-[11px] text-gray-400 font-medium line-clamp-1 mb-4">{product.description}</p>
+                <div className="flex items-center justify-between">
+                  <div className="flex flex-col">
+                    {product.meta && <span className="text-[9px] font-black uppercase text-amber-500 tracking-widest">{product.meta}</span>}
+                    <span className="text-lg font-black tracking-tighter">R$ {(product.price / 100).toFixed(2).replace('.', ',')}</span>
+                  </div>
+                  <div className="w-10 h-10 bg-[#ED1C24] rounded-full flex items-center justify-center text-white shadow-lg">
+                    <Plus size={20} />
+                  </div>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+        </section>
+
+        {/* Regular Categories */}
+        {CATEGORIES.filter(c => c.type === 'list').map((category) => (
+          <section key={category.id} id={category.id} className="mb-16 scroll-mt-32">
+            <div className="flex items-center gap-4 mb-8">
+              <h2 className="text-2xl font-black tracking-tight text-[#2D1B14] shrink-0">{category.name}</h2>
+              <div className="h-px bg-gray-100 w-full" />
+            </div>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {PRODUCTS.filter(p => p.category === category.id).map((product) => (
+                <motion.div 
+                  key={product.id}
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => addItem(product)}
+                  className="bg-white border border-gray-100 rounded-3xl p-6 flex flex-col cursor-pointer hover:shadow-md transition-all h-full"
+                >
+                  <div className="flex gap-4 mb-4">
+                    <div className="flex-1">
+                      <h3 className="text-base font-black text-[#2D1B14] mb-2">{product.name}</h3>
+                      <p className="text-[12px] text-gray-400 font-medium leading-relaxed line-clamp-2">{product.description}</p>
                     </div>
-                    <div className="w-24 h-24 sm:w-28 sm:h-28 bg-zinc-50 rounded-xl relative overflow-hidden flex-shrink-0">
-                      <Image 
-                        src={`https://picsum.photos/seed/${product.id}/300/300`}
-                        alt={product.name} 
-                        fill 
-                        className="object-cover group-hover:scale-105 transition-transform duration-500"
-                        referrerPolicy="no-referrer"
-                      />
+                    <div className="relative w-24 h-24 rounded-2xl overflow-hidden bg-gray-50 flex-shrink-0 shadow-sm">
+                      <Image src={product.image} alt={product.name} fill className="object-cover" referrerPolicy="no-referrer" />
                     </div>
-                  </motion.div>
-                ))}
+                  </div>
+                  
+                  {product.promo && (
+                    <div className="bg-amber-50 rounded-xl px-4 py-3 mb-4 border border-amber-100">
+                      <p className="text-[10px] font-black text-amber-700 leading-tight flex items-center gap-2">
+                        <span className="text-xs">🔥</span> {product.promo}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="mt-auto pt-4 flex items-center justify-between border-t border-gray-50">
+                    <div className="flex flex-col">
+                      {product.meta && <span className="text-[9px] font-black uppercase text-gray-400 tracking-widest">{product.meta}</span>}
+                      <span className="text-lg font-black text-[#2D1B14] tracking-tighter">R$ {(product.price / 100).toFixed(2).replace('.', ',')}</span>
+                    </div>
+                    <div className="w-10 h-10 border-2 border-gray-100 rounded-full flex items-center justify-center text-[#2D1B14] group-hover:bg-[#2D1B14] group-hover:text-white transition-colors">
+                      <Plus size={20} />
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </section>
+        ))}
+
+        {/* Store Info Footer */}
+        <footer className="mt-20 pt-20 border-t border-gray-100 pb-10">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
+            <div>
+              <h2 className="text-xl font-black text-[#2D1B14] mb-4 uppercase tracking-tighter">PAULISTANO</h2>
+              <p className="text-sm text-gray-400 font-medium leading-relaxed mb-6 max-w-sm">
+                Tradição paulista no coração da cidade. Pizzas artesanais, 
+                fogazzas recheadas e o melhor açai da região. Desde 1995 
+                servindo com amor.
+              </p>
+              <div className="flex gap-4">
+                <div className="w-10 h-10 rounded-full border border-gray-100 flex items-center justify-center text-gray-400 hover:text-[#ED1C24] transition-colors cursor-pointer">
+                  <Share2 size={18} />
+                </div>
+                <div className="w-10 h-10 rounded-full border border-gray-100 flex items-center justify-center text-gray-400 hover:text-[#ED1C24] transition-colors cursor-pointer">
+                  <Info size={18} />
+                </div>
               </div>
             </div>
-          );
-        })}
-      </section>
+            <div className="space-y-6">
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-[#2D1B14] shrink-0">
+                  <HomeIcon size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-[#2D1B14] mb-1">Localização</h3>
+                  <p className="text-xs text-gray-400 font-medium">Av. Paulista, 1000 - São Paulo, SP</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-[#2D1B14] shrink-0">
+                  <Clock size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-[#2D1B14] mb-1">Horário de Funcionamento</h3>
+                  <p className="text-xs text-gray-400 font-medium">Terça a Domingo: 18:00 - 23:30</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-4">
+                <div className="w-10 h-10 bg-gray-50 rounded-xl flex items-center justify-center text-[#2D1B14] shrink-0">
+                  <ExternalLink size={20} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-[#2D1B14] mb-1">Redes Sociais</h3>
+                  <p className="text-xs text-gray-400 font-medium cursor-pointer hover:text-[#ED1C24]">@pizzariapaulistano</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="mt-20 text-center">
+            <p className="text-[10px] font-black uppercase text-gray-300 tracking-[0.3em]">Feito com ❤️ pela Paulistano</p>
+          </div>
+        </footer>
+      </div>
 
-      <footer className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-zinc-100 flex items-center justify-around z-50 px-4 md:max-w-2xl md:mx-auto md:rounded-t-[32px] md:shadow-2xl">
-        <button className="flex flex-col items-center gap-1 text-[#0091FF]">
-          <Home className="w-5 h-5" />
+      {/* Cart Button Bottom Overlay (Only if items in cart) */}
+      <AnimatePresence>
+        {cart.length > 0 && !showCart && (
+          <motion.div 
+            initial={{ y: 100, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 100, opacity: 0 }}
+            className="fixed bottom-24 left-6 right-6 z-40"
+          >
+            <button 
+              onClick={() => setShowCart(true)}
+              className="w-full bg-[#ED1C24] text-white p-4 rounded-2xl flex items-center justify-between shadow-2xl hover:bg-red-600 transition-all font-bold"
+            >
+              <div className="flex items-center gap-3">
+                <div className="bg-white/20 px-3 py-1 rounded-lg text-xs">
+                  {cart.reduce((a, b) => a + b.quantity, 0)}
+                </div>
+                <span>Ver carrinho</span>
+              </div>
+              <span>R$ {(total / 100).toFixed(2).replace('.', ',')}</span>
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Fixed Bottom Navigation */}
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 px-8 py-4 flex items-center justify-between z-50 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
+        <button 
+          onClick={() => scrollToCategory('mais-pedidos')}
+          className="flex flex-col items-center gap-1 text-red-500"
+        >
+          <HomeIcon size={24} />
           <span className="text-[10px] font-bold">Início</span>
         </button>
         <button 
-          onClick={() => setShowOrders(!showOrders)}
-          className={`flex flex-col items-center gap-1 transition-colors ${showOrders ? 'text-[#0091FF]' : 'text-zinc-400'}`}
+          onClick={() => window.open('https://api.whatsapp.com/send?phone=5511999999999', '_blank')}
+          className="flex flex-col items-center gap-1 text-gray-400 hover:text-red-500 transition-colors"
         >
-          <ReceiptText className="w-5 h-5" />
-          <span className="text-[10px] font-medium">Pedidos</span>
+          <ClipboardList size={24} />
+          <span className="text-[10px] font-bold">Pedidos</span>
         </button>
         <button 
-          onClick={() => total > 0 && handleOrderInitiation()}
-          className="flex flex-col items-center gap-1 text-zinc-400 relative"
+          onClick={() => setShowCart(true)}
+          className="flex flex-col items-center gap-1 text-gray-400 hover:text-red-500 transition-colors relative"
         >
-          {items.length > 0 && (
-            <div className="absolute -top-1 -right-2 bg-rose-600 text-white text-[9px] w-4 h-4 rounded-full flex items-center justify-center font-bold">
-              {items.reduce((acc, i) => acc + i.quantity, 0)}
-            </div>
+          <ShoppingCart size={24} />
+          <span className="text-[10px] font-bold">Carrinho</span>
+          {cart.length > 0 && (
+            <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[8px] font-black rounded-full flex items-center justify-center">
+              {cart.reduce((a, b) => a + b.quantity, 0)}
+            </span>
           )}
-          <ShoppingCart className="w-5 h-5" />
-          <span className="text-[10px] font-medium">Carrinho</span>
         </button>
-      </footer>
+      </nav>
 
-      {/* Empty State / Help Helper */}
-      {!loading && products.length === 0 && (
-        <div className="fixed inset-0 z-[60] bg-white flex flex-col items-center justify-center p-10 text-center">
-          <div className="w-20 h-20 bg-blue-50 text-[#0091FF] rounded-full flex items-center justify-center mb-6">
-            <Database className="w-10 h-10" />
-          </div>
-          <h2 className="text-2xl font-bold mb-2">Cardápio Vazio</h2>
-          <p className="text-zinc-500 mb-8 max-w-xs">
-            Acesse o painel administrativo para importar os produtos das imagens automaticamente.
-          </p>
-          <button 
-            onClick={() => window.location.href = '/admin'}
-            className="px-8 py-4 bg-[#0091FF] text-white rounded-2xl font-bold shadow-lg shadow-blue-200"
-          >
-            Acessar Painel Admin
-          </button>
-        </div>
-      )}
-
-      {/* Cart Review Drawer */}
-      {showCart && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[80] flex items-end sm:items-center justify-center p-0 sm:p-6">
-          <motion.div 
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            className="bg-white rounded-t-[40px] sm:rounded-[40px] p-8 w-full max-w-md shadow-2xl overflow-y-auto max-h-[90vh]"
-          >
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-black text-zinc-900 font-display">Meu Carrinho</h2>
-              <button onClick={() => setShowCart(false)} className="text-zinc-400 hover:text-zinc-900 p-2">✕</button>
-            </div>
-
-            <div className="space-y-4 max-h-[50vh] overflow-y-auto mb-8 pr-2">
-              {items.map((item) => (
-                <div key={item.id} className="flex gap-4 items-center py-4 border-b border-zinc-50 last:border-0">
-                  <div className="w-16 h-16 bg-zinc-50 rounded-xl relative overflow-hidden flex-shrink-0">
-                    <Image 
-                      src={`https://picsum.photos/seed/${item.id}/200/200`} 
-                      alt={item.name} 
-                      fill 
-                      className="object-cover"
-                      referrerPolicy="no-referrer"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-bold text-sm text-zinc-900 truncate">{item.name}</h3>
-                    <p className="text-[#0091FF] font-bold text-xs">R$ {(item.price/100).toFixed(2).replace('.', ',')}</p>
-                  </div>
-                  <div className="flex items-center gap-3 bg-zinc-50 p-1 rounded-xl">
-                    <button 
-                      onClick={() => updateQuantity(item.id, -1)}
-                      className="p-1 hover:bg-white rounded-md transition-colors"
-                    >
-                      <Minus className="w-4 h-4 text-zinc-400" />
-                    </button>
-                    <span className="font-bold text-sm min-w-[20px] text-center">{item.quantity}</span>
-                    <button 
-                      onClick={() => updateQuantity(item.id, 1)}
-                      className="p-1 hover:bg-white rounded-md transition-colors"
-                    >
-                      <Plus className="w-4 h-4 text-[#0091FF]" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-4 border-t border-zinc-100 pt-6">
-              <div className="flex justify-between items-center text-lg">
-                <span className="font-medium text-zinc-500">Subtotal</span>
-                <span className="font-display font-black text-zinc-900">R$ {(total/100).toFixed(2).replace('.', ',')}</span>
-              </div>
-              
-              <button 
-                onClick={handleCheckoutClick}
-                className="w-full py-5 bg-[#0091FF] text-white font-bold rounded-2xl shadow-xl shadow-blue-100 hover:bg-blue-600 transition-all flex items-center justify-center gap-3 hover:scale-[1.02] active:scale-[0.98]"
-              >
-                Finalizar Pedido <ChevronRight className="w-5 h-5" />
-              </button>
-              
-              <button 
-                onClick={() => setShowCart(false)}
-                className="w-full text-zinc-400 font-medium text-sm py-2"
-              >
-                Continuar comprando
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
-
-      {/* Orders List View */}
-      {showOrders && (
-        <div className="fixed inset-0 bg-white z-[60] pb-24 overflow-y-auto">
-          <header className="bg-[#0091FF] text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
-            <h2 className="font-bold text-lg">Meus Pedidos</h2>
-            <button onClick={() => setShowOrders(false)} className="p-2">✕</button>
-          </header>
-
-          <div className="p-6 space-y-6">
-            {!user ? (
-              <div className="flex flex-col items-center justify-center py-20 text-center">
-                <User className="w-12 h-12 text-zinc-100 mb-4" />
-                <h3 className="font-bold text-zinc-900">Faça login para ver pedidos</h3>
-                <p className="text-zinc-500 text-sm mt-2 mb-6">Acesse sua conta para ver seu histórico.</p>
-                <button 
-                  onClick={() => setShowOrders(false)}
-                  className="px-6 py-3 bg-[#0091FF] text-white rounded-xl font-bold"
-                >
-                  Continuar navegando
-                </button>
-              </div>
-            ) : orders.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20 text-center">
-                <ReceiptText className="w-12 h-12 text-zinc-100 mb-4" />
-                <h3 className="font-bold text-zinc-900">Nenhum pedido ainda</h3>
-                <p className="text-zinc-500 text-sm mt-2">Seus pedidos aparecerão aqui quando você finalizar sua primeira compra.</p>
-              </div>
-            ) : orders.map((order) => (
-              <div key={order.id} className="bg-white border border-zinc-100 rounded-3xl p-6 shadow-sm">
-                <div className="flex justify-between items-start mb-4">
-                  <div>
-                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest mb-1">
-                      {order.createdAt?.toDate ? format(order.createdAt.toDate(), "dd 'de' MMMM 'às' HH:mm", { locale: ptBR }) : 'Recentemente'}
-                    </p>
-                    <h4 className="font-bold text-zinc-900">Pedido #{order.id.slice(-4).toUpperCase()}</h4>
-                  </div>
-                  <span className={`px-3 py-1 rounded-full text-[9px] font-bold uppercase tracking-wide
-                    ${order.status === 'pending' ? 'bg-amber-50 text-amber-600' : 'bg-green-50 text-green-600'}
-                  `}>
-                    {order.status === 'pending' ? 'Pendente' : 'Concluído'}
-                  </span>
-                </div>
-
-                <div className="space-y-2 mb-4 border-t border-zinc-50 pt-4">
-                  {order.items.map((item: any, idx: number) => (
-                    <div key={idx} className="flex justify-between text-xs">
-                      <span className="text-zinc-500">{item.quantity}x {item.name}</span>
-                      <span className="font-mono text-zinc-900">R$ {((item.price * item.quantity)/100).toFixed(2).replace('.', ',')}</span>
-                    </div>
-                  ))}
-                  <div className="flex justify-between font-bold text-sm pt-2 border-t border-zinc-50">
-                    <span>Total</span>
-                    <span className="text-[#0091FF]">R$ {(order.total/100).toFixed(2).replace('.', ',')}</span>
-                  </div>
-                </div>
-
-                <button 
-                  onClick={() => handleReorder(order)}
-                  className="w-full py-3 bg-zinc-50 text-zinc-900 font-bold rounded-xl text-sm flex items-center justify-center gap-2 hover:bg-zinc-100 transition-colors"
-                >
-                  <ShoppingBag className="w-4 h-4" /> Pedir novamente
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Checkout Modal (Authentication Step) */}
-      {orderStatus === 'checkout' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-md z-[100] flex items-end sm:items-center justify-center p-0 sm:p-6">
-          <motion.div 
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            className="bg-white rounded-t-[40px] sm:rounded-[40px] p-8 w-full max-w-md shadow-2xl overflow-y-auto max-h-[90vh]"
-          >
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-black text-zinc-900">Finalizar Pedido</h2>
-              <button 
-                onClick={() => {
-                  setOrderStatus('idle');
-                  setIsGuest(false);
-                }} 
-                className="text-zinc-400 hover:text-zinc-900"
-              >✕</button>
-            </div>
-            
-            {isGuest ? (
-              <div className="space-y-6">
-                <p className="text-zinc-500 text-sm">
-                  Informe onde devemos entregar o seu pedido.
-                </p>
-                <div className="space-y-4">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1">Dados Pessoais</label>
-                    <input
-                      type="text"
-                      placeholder="Nome Completo"
-                      value={guestName}
-                      onChange={(e) => setGuestName(e.target.value)}
-                      className="w-full bg-zinc-50 border border-zinc-100 py-4 px-6 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0091FF] transition-all text-sm"
-                    />
-                    <input
-                      type="tel"
-                      placeholder="WhatsApp (11) 99999-9999"
-                      value={guestPhone}
-                      onChange={handlePhoneChange}
-                      className="w-full bg-zinc-50 border border-zinc-100 py-4 px-6 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0091FF] transition-all text-sm"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest ml-1">Endereço de Entrega</label>
-                    <input
-                      type="text"
-                      placeholder="Rua / Logradouro"
-                      value={address}
-                      onChange={(e) => setAddress(e.target.value)}
-                      className="w-full bg-zinc-50 border border-zinc-100 py-4 px-6 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0091FF] transition-all text-sm"
-                    />
-                    <div className="grid grid-cols-3 gap-3">
-                      <input
-                        type="text"
-                        placeholder="Nº"
-                        value={number}
-                        onChange={(e) => setNumber(e.target.value)}
-                        className="w-full bg-zinc-50 border border-zinc-100 py-4 px-4 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0091FF] transition-all text-sm"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Bairro"
-                        value={neighborhood}
-                        onChange={(e) => setNeighborhood(e.target.value)}
-                        className="col-span-2 w-full bg-zinc-50 border border-zinc-100 py-4 px-4 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0091FF] transition-all text-sm"
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Complemento (Apto, Bloco, etc)"
-                      value={complement}
-                      onChange={(e) => setComplement(e.target.value)}
-                      className="w-full bg-zinc-50 border border-zinc-100 py-4 px-6 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0091FF] transition-all text-sm"
-                    />
-                  </div>
-
-                  <button 
-                    onClick={() => {
-                      if (!guestName || !guestPhone || !address || !number || !neighborhood) {
-                        setAuthError('Por favor, preencha todos os campos obrigatórios.');
-                        return;
-                      }
-                      processFinalOrder({ 
-                        name: guestName, 
-                        phone: guestPhone,
-                        address,
-                        number,
-                        neighborhood,
-                        complement
-                      });
-                    }}
-                    disabled={isOrdering}
-                    className="w-full py-4 bg-[#0091FF] text-white font-bold rounded-2xl shadow-xl shadow-blue-100 hover:bg-blue-600 transition-all flex items-center justify-center gap-2"
-                  >
-                    {isOrdering ? 'Enviando...' : 'Finalizar e enviar WhatsApp'}
-                  </button>
-                  
-                  {!user && (
-                    <button 
-                      onClick={() => setIsGuest(false)}
-                      className="w-full text-zinc-400 text-[10px] font-bold uppercase tracking-widest hover:text-[#0091FF] transition-colors"
-                    >
-                      Voltar para Opções de Login
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <>
-                <p className="text-zinc-500 mb-8 text-sm">
-                  Escolha como deseja se identificar para concluir seu pedido.
-                </p>
-
-                {authError && <div className="mb-4 p-3 bg-rose-50 text-rose-500 text-xs rounded-xl text-center font-medium">{authError}</div>}
-
-                <div className="space-y-3">
-                  <button 
-                    onClick={handleGoogleLogin}
-                    className="w-full py-4 border-2 border-zinc-100 text-zinc-900 font-bold rounded-2xl flex items-center justify-center gap-3 hover:bg-zinc-50 transition-colors"
-                  >
-                    <LogIn className="w-5 h-5 text-zinc-400" /> Continuar com Google
-                  </button>
-
-                  <button 
-                    onClick={() => setIsGuest(true)}
-                    className="w-full py-4 bg-[#0091FF] text-white font-bold rounded-2xl shadow-lg shadow-blue-100 hover:bg-blue-600 transition-colors"
-                  >
-                    Continuar como Convidado
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-4 my-6">
-                  <div className="h-px bg-zinc-100 flex-1" />
-                  <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest text-center min-w-[120px]">Acesso por E-mail</span>
-                  <div className="h-px bg-zinc-100 flex-1" />
-                </div>
-
-                <form onSubmit={handleEmailAuth} className="space-y-3">
-                  <div className="relative">
-                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                    <input
-                      type="email"
-                      placeholder="E-mail"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full bg-zinc-50 border border-zinc-100 py-4 pl-12 pr-4 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0091FF] transition-all text-sm"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                    <input
-                      type="password"
-                      placeholder="Senha"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full bg-zinc-50 border border-zinc-100 py-4 pl-12 pr-4 rounded-2xl focus:outline-none focus:ring-2 focus:ring-[#0091FF] transition-all text-sm"
-                    />
-                  </div>
-                  <button 
-                    type="submit"
-                    className="w-full py-4 bg-zinc-900 text-white font-bold rounded-2xl transition-colors hover:bg-black"
-                  >
-                    {isRegistering ? 'Criar Conta' : 'Entrar'}
-                  </button>
-                  <button 
-                    type="button"
-                    onClick={() => setIsRegistering(!isRegistering)}
-                    className="w-full text-zinc-400 font-medium text-[10px] hover:text-[#0091FF] transition-colors uppercase tracking-wider"
-                  >
-                    {isRegistering ? 'Já tenho uma conta' : 'Não tenho conta. Criar uma.'}
-                  </button>
-                </form>
-              </>
-            )}
-          </motion.div>
-        </div>
-      )}
-
-      {orderStatus === 'success' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-6">
-          <motion.div 
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            className="bg-white rounded-[40px] p-10 text-center max-w-sm"
-          >
-            <div className="w-20 h-20 bg-green-50 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6">
-              <CheckCircle className="w-10 h-10" />
-            </div>
-            <h2 className="text-2xl font-bold mb-4">Pedido Enviado!</h2>
-            <p className="text-zinc-600 mb-8">
-              Já recebemos seu pedido. Você será redirecionado para o WhatsApp para confirmar os detalhes finais.
-            </p>
-            <button 
-              onClick={() => setOrderStatus('idle')}
-              className="w-full py-4 bg-zinc-900 text-white rounded-2xl font-bold"
+      {/* Cart Sidebar Modal Drawer */}
+      <AnimatePresence>
+        {showCart && (
+          <div className="fixed inset-0 z-[100] flex justify-end">
+            <motion.div 
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShowCart(false)}
+              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            />
+            <motion.div 
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              className="relative w-full max-w-lg bg-gray-50 h-full shadow-2xl flex flex-col"
             >
-              Fechar
-            </button>
-          </motion.div>
-        </div>
-      )}
+              <div className="p-6 bg-white border-b flex items-center justify-between">
+                <div className="flex items-center gap-4">
+                  <button onClick={() => setShowCart(false)} className="p-2 hover:bg-gray-100 rounded-full">
+                    <X size={20} />
+                  </button>
+                  <h2 className="text-lg font-bold text-gray-800">Seu Carrinho</h2>
+                </div>
+                <button className="text-blue-500 text-xs font-bold uppercase tracking-widest hover:underline">Limpar</button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-6 space-y-4">
+                {cart.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-gray-400">
+                    <ShoppingCart size={60} strokeWidth={1} className="mb-4 opacity-20" />
+                    <p className="text-sm font-bold">Seu carrinho está vazio</p>
+                  </div>
+                ) : (
+                  cart.map((item) => (
+                    <div key={item.id} className="bg-white p-4 rounded-xl border border-gray-100 flex gap-4">
+                      <div className="relative w-16 h-16 rounded-lg overflow-hidden bg-gray-50 flex-shrink-0">
+                        <Image src={item.image} alt={item.name} fill className="object-cover" referrerPolicy="no-referrer" />
+                      </div>
+                      <div className="flex-1">
+                        <div className="flex justify-between items-start mb-1">
+                          <h4 className="text-sm font-bold text-gray-800">{item.name}</h4>
+                          <span className="text-sm font-black">R$ {((item.price * item.quantity) / 100).toFixed(2).replace('.', ',')}</span>
+                        </div>
+                        <p className="text-[11px] text-gray-400 mb-3 line-clamp-1 font-medium">{item.description}</p>
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-4 bg-gray-50 rounded-lg px-2 border border-gray-100">
+                            <button 
+                              onClick={() => updateQuantity(item.id, -1)}
+                              className="p-1 px-2 text-blue-500"
+                            >
+                              <Minus size={14} />
+                            </button>
+                            <span className="text-xs font-black w-4 text-center">{item.quantity}</span>
+                            <button 
+                              onClick={() => updateQuantity(item.id, 1)}
+                              className="p-1 px-2 text-blue-500"
+                            >
+                              <Plus size={14} />
+                            </button>
+                          </div>
+                          <button className="text-red-500 text-[10px] font-bold uppercase tracking-widest hover:underline">Remover</button>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="p-6 bg-white border-t space-y-4 shadow-[0_-10px_20px_rgba(0,0,0,0.02)]">
+                <div className="flex justify-between items-center text-gray-400 text-sm">
+                  <span>Subtotal</span>
+                  <span>R$ {(total / 100).toFixed(2).replace('.', ',')}</span>
+                </div>
+                <div className="flex justify-between items-center text-gray-800 font-black text-xl">
+                  <span>Total</span>
+                  <span className="text-blue-500">R$ {(total / 100).toFixed(2).replace('.', ',')}</span>
+                </div>
+                <button 
+                  disabled={cart.length === 0}
+                  className="w-full bg-[#ED1C24] text-white py-5 rounded-2xl font-bold text-base hover:bg-red-600 transition-all disabled:opacity-30 disabled:bg-gray-200"
+                >
+                  Confirmar Pedido
+                </button>
+                <div className="flex items-center justify-center gap-2 text-[10px] text-gray-400 uppercase font-black tracking-widest">
+                  <Clock size={12} /> Entrega em 40-50 min
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </main>
   );
 }

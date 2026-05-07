@@ -1,13 +1,25 @@
-import { Metadata } from 'next';
-import { Inter, Outfit } from 'next/font/google';
-import './globals.css';
+import type { Metadata } from "next";
+import { Inter, Space_Grotesk, Playfair_Display } from "next/font/google";
+import "./globals.css";
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-sans' });
-const outfit = Outfit({ subsets: ['latin'], variable: '--font-display' });
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-sans",
+});
+
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-display",
+});
+
+const playfair = Playfair_Display({
+  subsets: ["latin"],
+  variable: "--font-serif",
+});
 
 export const metadata: Metadata = {
-  title: 'Pizzaria Paulistano | O Sabor da Tradição',
-  description: 'A melhor pizza da região, feita com massa de fermentação lenta e ingredientes selecionados.',
+  title: "Pizzaria Paulistano & Sorveteria",
+  description: "Tradição paulistana com um toque de modernidade. Pizze artesanais e gelatos premium.",
 };
 
 export default function RootLayout({
@@ -16,8 +28,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="pt-BR">
-      <body className={`${inter.variable} ${outfit.variable} font-sans antialiased text-zinc-900 bg-white`} suppressHydrationWarning>
+    <html lang="pt-BR" className={`${inter.variable} ${spaceGrotesk.variable} ${playfair.variable}`}>
+      <body className="antialiased font-sans bg-[#FFFDFB] text-[#2D1B14]">
         {children}
       </body>
     </html>

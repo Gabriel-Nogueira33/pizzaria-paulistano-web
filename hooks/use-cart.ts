@@ -7,12 +7,14 @@ export interface CartItem {
   name: string;
   price: number;
   quantity: number;
+  image: string;
+  description: string;
 }
 
 export function useCart() {
   const [items, setItems] = useState<CartItem[]>([]);
 
-  const addItem = (product: { id: string; name: string; price: number }) => {
+  const addItem = (product: { id: string; name: string; price: number; image: string; description: string }) => {
     setItems((prev) => {
       const existing = prev.find((i) => i.id === product.id);
       if (existing) {
@@ -40,7 +42,7 @@ export function useCart() {
     );
   };
 
-  const addItems = (newItems: { id: string; name: string; price: number; quantity: number }[]) => {
+  const addItems = (newItems: { id: string; name: string; price: number; quantity: number; image: string; description: string }[]) => {
     setItems((prev) => {
       let updated = [...prev];
       newItems.forEach((newItem) => {

@@ -1,4 +1,22 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@theme {
+  --font-sans: var(--font-sans), ui-sans-serif, system-ui;
+  --font-display: var(--font-display), ui-sans-serif;
+  --font-serif: var(--font-serif), ui-serif;
+  
+  --color-background: #FFFDFB;
+  --color-foreground: #2D1B14;
+  --color-primary: #ED1C24;
+  --color-primary-dark: #C1121F;
+  --color-accent: #F9A825;
+}
+
+body {
+  @apply antialiased text-foreground bg-background;
+  font-feature-settings: "ss01", "ss02", "cv01", "cv11";
+}
 
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar {
@@ -8,4 +26,24 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+  
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+/* Custom animations for a high-end feel */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-reveal {
+  animation: reveal 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
