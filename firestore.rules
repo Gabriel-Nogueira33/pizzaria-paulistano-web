@@ -5,11 +5,49 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    function isSignedIn() { return request.auth != null; }
-    function isAdmin() { return isSignedIn(); }
-    function incoming() { return request.resource.data; }
-    function existing() { return resource.data; }
-    function isValidId(id) { return id is string && id.size() <= 128; }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn();
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function hasValidTenantId() {
+      return !('tenantId' in incoming()) ||
+        (incoming().tenantId is string &&
+         incoming().tenantId.size() >= 2 &&
+         incoming().tenantId.size() <= 64);
+    }
+
+    function isValidOrderCreate() {
+      return hasValidTenantId() &&
+        incoming().items is list &&
+        incoming().items.size() > 0 &&
+        incoming().total is number &&
+        incoming().total >= 0 &&
+        (!('status' in incoming()) || incoming().status == 'pending');
+    }
+
+    function isValidFeedbackCreate() {
+      return hasValidTenantId() &&
+        incoming().orderId is string &&
+        incoming().orderId.size() > 0 &&
+        incoming().rating is number &&
+        incoming().rating >= 1 &&
+        incoming().rating <= 5;
+    }
+
+    function isValidLeadCreate() {
+      return incoming().ownerName is string &&
+        incoming().brandName is string &&
+        incoming().tenantSlug is string &&
+        incoming().tenantSlug.size() >= 2;
+    }
 
     match /test/connection {
       allow read: if true;
@@ -21,10 +59,31 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow create: if true;
+      allow create: if isValidOrderCreate();
       allow read, list, update, delete: if isAdmin();
     }
-    
+
+    match /feedbacks/{feedbackId} {
+      allow read, list: if true;
+      allow create: if isValidFeedbackCreate();
+      allow update, delete: if isAdmin();
+    }
+
+    match /leads/{leadId} {
+      allow create: if isValidLeadCreate();
+      allow read, list, update, delete: if isAdmin();
+    }
+
+    match /coupons/{couponId} {
+      allow read, list: if true;
+      allow write: if isAdmin();
+    }
+
+    match /loyalty/{walletId} {
+      allow read, list: if true;
+      allow write: if isAdmin();
+    }
+
     match /settings/{settingId} {
       allow read, list: if true;
       allow write: if isAdmin();

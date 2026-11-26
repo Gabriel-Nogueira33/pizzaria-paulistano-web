@@ -1,0 +1,44 @@
+{
+  "name": "Pizzaria e Sorveteria Paulistano",
+  "short_name": "Paulistano",
+  "description": "Peça online na Pizzaria e Sorveteria Paulistano! Pizzas salgadas e doces com borda recheada, barca e roleta de açaí, sorvetes, fogazzas e esfihas.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFDFB",
+  "theme_color": "#ED1C24",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "categories": ["food", "shopping", "lifestyle"],
+  "icons": [
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Cardápio Digital",
+      "short_name": "Cardápio",
+      "description": "Abrir o cardápio de pizzas, esfihas e açaí",
+      "url": "/?source=pwa-menu",
+      "icons": [{ "src": "/icon-192.svg", "sizes": "192x192" }]
+    },
+    {
+      "name": "Painel KDS (Cozinha)",
+      "short_name": "KDS",
+      "description": "Acompanhar fila de preparo na cozinha",
+      "url": "/admin/kds",
+      "icons": [{ "src": "/icon-192.svg", "sizes": "192x192" }]
+    }
+  ]
+}
