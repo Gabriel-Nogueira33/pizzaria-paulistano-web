@@ -298,6 +298,8 @@ O login do lojista é feito em `/admin/login` com tenant, e-mail e senha (`lib/a
 - O `tenantId` é normalizado para minúsculas e só aceita letras, números e hífen (padrão: `paulistano`).
 - O e-mail precisa conter `@` e a senha precisa ter no mínimo 6 caracteres.
 - O código tenta primeiro autenticar no Firebase Auth (`signInWithEmailAndPassword`); por isso, o lojista precisa ter um usuário criado no Firebase Authentication do projeto.
-- Se a autenticação pelo Firebase Auth falhar, o código recorre à chave de acesso (`NEXT_PUBLIC_ADMIN_ACCESS_KEY`, quando configurada) e, na falta dela, a uma sessão anônima do Firebase — ou seja, o login só é seguro quando há um usuário no Firebase Authentication ou uma chave de acesso configurada.
+- Se a autenticação pelo Firebase Auth falhar, o código só aceita a chave de acesso (`NEXT_PUBLIC_ADMIN_ACCESS_KEY`) quando ela está configurada e confere exatamente com o valor digitado. Não há mais sessão anônima nem acesso automático: sem usuário válido no Firebase Auth e sem chave válida, o login falha com erro e nenhuma sessão administrativa é criada.
+- Atenção: a chave usa o prefixo `NEXT_PUBLIC_` e, por isso, é embutida no código enviado ao navegador — não é um segredo forte. O caminho seguro e recomendado é o usuário no Firebase Authentication; use a chave apenas como alternativa provisória.
+- Como criar o usuário administrador: 1) abra o projeto no console do Firebase; 2) vá em Build > Authentication > Users; 3) clique em "Add user"; 4) informe o e-mail e a senha do lojista e confirme; 5) faça login em `/admin/login` com esse e-mail, essa senha e o tenant da loja.
 - Não há usuário nem senha de demonstração no repositório.
 - A sessão dura 7 dias (guardada em `localStorage` e em cookies) e o logout é feito por `signOutAdmin`.
