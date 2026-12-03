@@ -1,25 +1,20 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
-import firebaseAppletConfig from '../firebase-applet-config.json';
 
+// Configuração do Firebase somente via variáveis de ambiente
+// (NEXT_PUBLIC_FIREBASE_*, ver `.env.example`). Não há fallback para
+// arquivo JSON de configuração no repositório.
 const resolvedFirebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim() || firebaseAppletConfig.apiKey,
-  authDomain:
-    process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() || firebaseAppletConfig.authDomain,
-  projectId:
-    process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || firebaseAppletConfig.projectId,
-  storageBucket:
-    process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim() || firebaseAppletConfig.storageBucket,
-  messagingSenderId:
-    process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() ||
-    firebaseAppletConfig.messagingSenderId,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID?.trim() || firebaseAppletConfig.appId,
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY?.trim(),
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim(),
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim(),
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim(),
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim(),
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID?.trim(),
 };
 
-const resolvedDatabaseId =
-  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID?.trim() ||
-  firebaseAppletConfig.firestoreDatabaseId;
+const resolvedDatabaseId = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID?.trim();
 
 const app = initializeApp(resolvedFirebaseConfig);
 export const db = getFirestore(app, resolvedDatabaseId);
