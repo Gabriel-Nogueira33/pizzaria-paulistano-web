@@ -282,7 +282,7 @@ npm run lint
 
 ### 6.5. Dados no Firestore (como popular o banco)
 
-Não há script nem comando de seed neste repositório: os scripts do `package.json` são apenas `dev`, `build`, `start` e `lint`. Para popular o banco é preciso criar os dados diretamente no Firestore (pelo console do Firebase). As coleções são de nível superior e o isolamento entre tenants é feito pelo campo `tenantId` dos documentos (ver `firestore.rules`):
+O repositório tem um script de seed em `scripts/seed.mjs` (comando `npm run seed`, no `package.json`) que popula o Firestore do tenant `paulistano` com dados de EXEMPLO, claramente fictícios. As coleções são de nível superior e o isolamento entre tenants é feito pelo campo `tenantId` dos documentos (ver `firestore.rules`):
 
 - `products` (catálogo), `orders` (pedidos), `feedbacks` (avaliações), `leads`, `coupons` e `loyalty` (carteira de cashback e pontos).
 - `settings`: documentos de configuração por tenant — `delivery`, `hours`, `coupons`, `categories`, `loyalty` e `feedbacks` para o tenant padrão (`paulistano`); para outros tenants os IDs ganham o sufixo `_{tenantId}`. O documento de franquias é único e se chama `franchises_master`.
@@ -290,6 +290,25 @@ Não há script nem comando de seed neste repositório: os scripts do `package.j
 O perfil da loja (nome, endereço, telefone, cores etc.) não fica no Firestore: ele é definido em código, em `lib/tenant.ts` (`TENANT_SEO_PROFILES`, com um perfil para o `paulistano` e um padrão white-label para outros tenants).
 
 Depois de criar os dados, os produtos passam a poder ser gerenciados pelo painel administrativo (CRUD de produtos).
+
+O seed é idempotente: todos os documentos têm IDs fixos (prefixo `seed-`), então rodar de novo apenas sobrescreve os documentos de exemplo, sem duplicar nada. Atenção: se você editou esses documentos de exemplo pelo painel, o seed vai sobrescrevê-los.
+
+Para rodar o seed:
+
+```bash
+# 1. Copie o exemplo de variáveis e preencha as do Firebase
+cp .env.example .env.local
+
+# 2. No .env.local, além das variáveis NEXT_PUBLIC_FIREBASE_*, informe o e-mail e a senha do usuário administrador (ver seção 6.6):
+# SEED_ADMIN_EMAIL=...
+# SEED_ADMIN_PASSWORD=...
+# O seed não cria usuário nem senha: ele só autentica com o usuário administrador que já existe no Firebase Authentication, porque as regras do Firestore (firestore.rules) só permitem escrita para usuário autenticado.
+
+# 3. Rode o seed
+npm run seed
+```
+
+O seed cria, para o tenant `paulistano`: 3 categorias em `settings/categories` (Pizzas, Fogazzas Salgadas e Bebidas); 8 produtos de exemplo em `products` (pizzas, fogazzas e bebida, com nome, descrição, preço em centavos e disponibilidade); 2 cupons de exemplo em `settings/coupons` (BEMVINDO10 e PAULISTANO5); e as configurações mínimas em `settings/delivery`, `settings/hours` e `settings/loyalty` para o cardápio ser exibido. Os dados são de exemplo e podem ser editados ou apagados pelo painel administrativo depois.
 
 ### 6.6. Login do administrador
 
