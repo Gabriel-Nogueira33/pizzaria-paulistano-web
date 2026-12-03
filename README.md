@@ -25,6 +25,10 @@
 
 ---
 
+### Backend: Firebase (Firestore + Auth)
+
+O backend é **Firebase (Firestore + Auth)**: os dados (catálogo, pedidos, avaliações e configurações por tenant) ficam no Firestore e o login do lojista usa o Firebase Auth (ver `lib/firebase.ts` e `lib/admin-auth.ts`). O Supabase, usado no início do projeto, foi removido do repositório (`lib/supabase.ts`, `supabase/migrations` e a seção correspondente do `.env.example`).
+
 ## 2. Arquitetura & Diagrama de Fluxo End-to-End
 
 ```mermaid
@@ -204,7 +208,8 @@ pizzaria-paulistano-web/
 │   ├── pix.ts                        # Gerador BR Code EMVCo TLV + CRC16-CCITT e matriz QR
 │   ├── push.ts                       # Utilitário Web Push API e integração com Service Worker
 │   ├── store-hours.ts                # Avaliador de horário de funcionamento em tempo real
-│   └── tenant.ts                     # Resolução de tenantId, isolamento e perfis White-Label SEO
+│   ├── tenant.ts                     # Resolução de tenantId, isolamento e perfis White-Label SEO
+│   └── utils.ts                      # Utilitário cn() para mesclar classes (clsx + tailwind-merge)
 ├── public/
 │   ├── icon-192.svg                  # Ícone adaptativo PWA (192x192)
 │   ├── icon-512.svg                  # Ícone adaptativo PWA e fallback local (512x512)
@@ -226,11 +231,20 @@ pizzaria-paulistano-web/
 Crie um arquivo `.env.local` na raiz do projeto (baseado em `.env.example`):
 
 ```env
-# Número comercial do WhatsApp no formato internacional (DDI + DDD + Número, apenas dígitos)
-NEXT_PUBLIC_WHATSAPP_NUMBER=5511999999999
+# Firebase (backend: Firestore + Auth) — obrigatórias
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+NEXT_PUBLIC_FIREBASE_DATABASE_ID=
 
 # (Opcional) Tenant padrão da instância (default: paulistano)
 NEXT_PUBLIC_TENANT_ID=paulistano
+
+# Número comercial do WhatsApp no formato internacional (DDI + DDD + Número, apenas dígitos)
+NEXT_PUBLIC_WHATSAPP_NUMBER=5511999999999
 
 # (Opcional) URL base para metadados canônicos Open Graph e JSON-LD
 NEXT_PUBLIC_APP_URL=http://localhost:3000
@@ -238,6 +252,8 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 # (Opcional) Chave da API Google Maps para geocodificação (possui fallback automático ViaCEP + Haversine)
 NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=
 ```
+
+A lista completa de variáveis está no arquivo `.env.example`, que é a referência.
 
 ### 6.3. Instalação e Comandos
 
@@ -263,3 +279,25 @@ npm run lint
 - **Tela KDS Dedicada (Cozinha & Impressão 80mm):** `http://localhost:3000/admin/kds`
 - **Painel de Analytics, Curva ABC & Exportação Power BI:** `http://localhost:3000/admin/analytics`
 - **Painel Master / Super Admin de Franquias:** `http://localhost:3000/admin/super`
+
+### 6.5. Dados no Firestore (como popular o banco)
+
+Não há script nem comando de seed neste repositório: os scripts do `package.json` são apenas `dev`, `build`, `start` e `lint`. Para popular o banco é preciso criar os dados diretamente no Firestore (pelo console do Firebase). As coleções são de nível superior e o isolamento entre tenants é feito pelo campo `tenantId` dos documentos (ver `firestore.rules`):
+
+- `products` (catálogo), `orders` (pedidos), `feedbacks` (avaliações), `leads`, `coupons` e `loyalty` (carteira de cashback e pontos).
+- `settings`: documentos de configuração por tenant — `delivery`, `hours`, `coupons`, `categories`, `loyalty` e `feedbacks` para o tenant padrão (`paulistano`); para outros tenants os IDs ganham o sufixo `_{tenantId}`. O documento de franquias é único e se chama `franchises_master`.
+
+O perfil da loja (nome, endereço, telefone, cores etc.) não fica no Firestore: ele é definido em código, em `lib/tenant.ts` (`TENANT_SEO_PROFILES`, com um perfil para o `paulistano` e um padrão white-label para outros tenants).
+
+Depois de criar os dados, os produtos passam a poder ser gerenciados pelo painel administrativo (CRUD de produtos).
+
+### 6.6. Login do administrador
+
+O login do lojista é feito em `/admin/login` com tenant, e-mail e senha (`lib/admin-auth.ts`):
+
+- O `tenantId` é normalizado para minúsculas e só aceita letras, números e hífen (padrão: `paulistano`).
+- O e-mail precisa conter `@` e a senha precisa ter no mínimo 6 caracteres.
+- O código tenta primeiro autenticar no Firebase Auth (`signInWithEmailAndPassword`); por isso, o lojista precisa ter um usuário criado no Firebase Authentication do projeto.
+- Se a autenticação pelo Firebase Auth falhar, o código recorre à chave de acesso (`NEXT_PUBLIC_ADMIN_ACCESS_KEY`, quando configurada) e, na falta dela, a uma sessão anônima do Firebase — ou seja, o login só é seguro quando há um usuário no Firebase Authentication ou uma chave de acesso configurada.
+- Não há usuário nem senha de demonstração no repositório.
+- A sessão dura 7 dias (guardada em `localStorage` e em cookies) e o logout é feito por `signOutAdmin`.
