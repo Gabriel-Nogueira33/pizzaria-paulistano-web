@@ -2,7 +2,6 @@
 
 import {
   signInWithEmailAndPassword,
-  signInAnonymously,
   signOut,
 } from 'firebase/auth';
 import { auth } from './firebase';
@@ -68,70 +67,48 @@ export async function signInAdmin(params: {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '');
-
   if (!normalizedTenant) {
     throw new Error('Informe um identificador de loja (tenantId) válido.');
   }
-
   const trimmedEmail = params.email.trim().toLowerCase();
   const trimmedPassword = params.password.trim();
-
   if (!trimmedEmail || !trimmedEmail.includes('@')) {
     throw new Error('Informe um e-mail administrativo válido.');
   }
-
   if (trimmedPassword.length < 6) {
     throw new Error('A senha ou chave de acesso deve ter pelo menos 6 caracteres.');
   }
-
   let authMode: 'firebase' | 'tenant_key' = 'tenant_key';
-
   // 1. Try Firebase Email/Password authentication first
   try {
     await signInWithEmailAndPassword(auth, trimmedEmail, trimmedPassword);
     authMode = 'firebase';
-  } catch (firebaseErr: unknown) {
-    const errorCode =
-      typeof firebaseErr === 'object' &&
-      firebaseErr !== null &&
-      'code' in firebaseErr &&
-      typeof (firebaseErr as { code: unknown }).code === 'string'
-        ? (firebaseErr as { code: string }).code
-        : '';
-
-    // Reject explicitly wrong passwords when account exists in Firebase Auth
-    if (errorCode === 'auth/wrong-password') {
-      throw new Error('Senha incorreta para este usuário administrativo.');
-    }
-
-    // Fallback: validate against configured access key or try anonymous auth token for Firestore rules
+  } catch {
+    // Segurança: sem usuário válido no Firebase Auth, o login só é
+    // permitido quando a chave de acesso configurada confere exatamente.
+    // Não há fallback para sessão anônima: sem Auth válido e sem chave
+    // válida, o login falha e nenhuma sessão administrativa é criada.
     const configuredKey = process.env.NEXT_PUBLIC_ADMIN_ACCESS_KEY?.trim();
-    if (configuredKey && trimmedPassword !== configuredKey) {
+    if (configuredKey && trimmedPassword === configuredKey) {
+      authMode = 'tenant_key';
+    } else {
       throw new Error('Credenciais administrativas inválidas.');
     }
-
-    try {
-      await signInAnonymously(auth);
-      authMode = 'firebase';
-    } catch {
-      authMode = 'tenant_key';
-    }
   }
-
   const session: AdminSession = {
     email: trimmedEmail,
     tenantId: normalizedTenant,
     authenticatedAt: new Date().toISOString(),
     authMode,
   };
-
   if (typeof window !== 'undefined') {
-    window.localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(session));
+    window.localStorage.setItem(
+      ADMIN_SESSION_STORAGE_KEY,
+      JSON.stringify(session),
+    );
   }
-
-  const tokenPayload = `${normalizedTenant}:${trimmedEmail}:${Date.now()}`;
-  setSessionCookies(normalizedTenant, tokenPayload);
-
+  const tokenValue = `${normalizedTenant}:${trimmedEmail}:${Date.now()}`;
+  setSessionCookies(normalizedTenant, tokenValue);
   return session;
 }
 
@@ -141,7 +118,6 @@ export async function signOutAdmin(): Promise<void> {
   } catch {
     // Ignore Firebase signOut errors if offline or in tenant_key mode
   }
-
   if (typeof window !== 'undefined') {
     window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
   }
