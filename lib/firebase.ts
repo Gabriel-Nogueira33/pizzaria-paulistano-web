@@ -17,7 +17,7 @@ const resolvedFirebaseConfig = {
 const resolvedDatabaseId = process.env.NEXT_PUBLIC_FIREBASE_DATABASE_ID?.trim();
 
 const app = initializeApp(resolvedFirebaseConfig);
-export const db = getFirestore(app, resolvedDatabaseId);
+export const db = getFirestore(app, resolvedDatabaseId ?? "(default)");
 export const auth = getAuth(app);
 
 export {
