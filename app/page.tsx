@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
-import { addDoc, collection, doc, getDocs, onSnapshot, setDoc, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
+import { addDoc, collection, doc, getDocs, onSnapshot, query, setDoc, where, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
 
 import {
   db,
@@ -43,7 +43,7 @@ import {
   type StoreCategory,
 } from '../lib/categories';
 import { useCart } from '../hooks/use-cart';
-import { PizzaModal, type PizzaProduct } from '../components/pizza-modal';
+import { PizzaModal, type FlavorOption, type PizzaProduct } from '../components/pizza-modal';
 import { ProductCustomizationModal } from '../components/product-customization-modal';
 import { type TrackedOrderSnapshot } from '../components/order-tracking-modal';
 import LoyaltyCashbackBox from '../components/loyalty-cashback-box';
@@ -173,6 +173,22 @@ const hasRequiredCustomizations = (product: StoreProduct) =>
 const shouldShowMetaLabel = (product: StoreProduct) =>
   isCustomizablePizza(product) || hasRequiredCustomizations(product);
 
+/** Deriva as opções de sabor do modal a partir dos produtos reais do catálogo. */
+function buildPizzaFlavorOptions(product: StoreProduct, allProducts: StoreProduct[]): FlavorOption[] {
+  const categoryKey = normalizeText(product.originalCategory);
+  return allProducts
+    .filter((p) => p.available && normalizeText(p.originalCategory) === categoryKey)
+    .map((p) => ({
+      id: p.id,
+      name: p.name.replace(/^Pizza +(Grande|Broto) +(Doce +)?[—-] */i, '').trim() || p.name,
+      ingredients: p.description,
+      priceGrande: p.price,
+      priceBroto: p.price,
+      type: (normalizeText(p.originalCategory).includes('doce') ? 'doce' : 'salgada') as 'doce' | 'salgada',
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
 // ---------------------------------------------------------------------------
 // Normalization & Image Resolution Helpers
 // ---------------------------------------------------------------------------
@@ -223,10 +239,10 @@ function resolveDefaultProductImage(name: string, categorySlug: string): string 
 
   // Açaí e Sorvetes
   if (norm.includes('barca') || norm.includes('roleta')) {
-    return 'https://images.unsplash.com/photo-1590301157890-4810ed352733?q=80&w=400';
+    return 'https://images.unsplash.com/photo-1627308594190-a057cd4bfac8?q=80&w=400';
   }
   if (categorySlug === 'acai-sorvetes' || norm.includes('acai')) {
-    return 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?q=80&w=400';
+    return 'https://images.unsplash.com/photo-1627308594190-a057cd4bfac8?q=80&w=400';
   }
 
   // Pizzas Doces / Fogazzas Doces / Esfihas Doces
@@ -248,17 +264,17 @@ function resolveDefaultProductImage(name: string, categorySlug: string): string 
   // Fogazzas Salgadas (variedade visual por recheio)
   if (categorySlug === 'fogazzas-salgadas' || norm.includes('fogazza')) {
     if (norm.includes('queijo') || norm.includes('alho') || norm.includes('frango')) {
-      return 'https://images.unsplash.com/photo-1628840042765-356cda07504e?q=80&w=400';
+      return 'https://images.unsplash.com/photo-1769254870299-338bfd99aabd?q=80&w=400';
     }
-    return 'https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?q=80&w=400';
+    return 'https://images.unsplash.com/photo-1769254870299-338bfd99aabd?q=80&w=400';
   }
 
   // Esfihas Salgadas (variedade visual por recheio)
   if (categorySlug === 'esfihas-salgadas' || norm.includes('esfiha')) {
     if (norm.includes('queijo') || norm.includes('mussarela') || norm.includes('catupiry') || norm.includes('cheddar')) {
-      return 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?q=80&w=400';
+      return 'https://images.unsplash.com/photo-1748955309347-a54c340e38b6?q=80&w=400';
     }
-    return 'https://images.unsplash.com/photo-1506354666786-959d6d497f1a?q=80&w=400';
+    return 'https://images.unsplash.com/photo-1748955309347-a54c340e38b6?q=80&w=400';
   }
 
   // Pizzas Salgadas (Grande vs Broto)
@@ -521,6 +537,23 @@ export default function Home() {
   const activeCategoryIds = useMemo(() => new Set(products.map((p) => p.category)), [products]);
 
   const total = useMemo(() => cart.reduce((acc, c) => acc + c.price * c.quantity, 0), [cart]);
+  const selectedPizzaCatalogProduct = useMemo(
+    () => (selectedPizza ? products.find((p) => p.id === selectedPizza.id) ?? null : null),
+    [selectedPizza, products]
+  );
+  const pizzaFlavorOptions = useMemo(
+    () =>
+      selectedPizzaCatalogProduct
+        ? buildPizzaFlavorOptions(selectedPizzaCatalogProduct, products)
+        : [],
+    [selectedPizzaCatalogProduct, products]
+  );
+  const pizzaIsBroto = selectedPizzaCatalogProduct
+    ? normalizeText(selectedPizzaCatalogProduct.originalCategory).includes('broto')
+    : undefined;
+  const pizzaIsDoce = selectedPizzaCatalogProduct
+    ? normalizeText(selectedPizzaCatalogProduct.originalCategory).includes('doce')
+    : undefined;
 
   const selectedNeighborhood = useMemo(
     () => neighborhoodFees.find((n) => n.id === selectedNeighborhoodId) ?? null,
@@ -1044,6 +1077,43 @@ export default function Home() {
 
     let createdOrderId = `local-${Date.now()}`;
     try {
+      // Revalidação completa do cupom na confirmação: primeiro pedido e 1 uso por mês por cliente.
+      if (appliedCouponResult?.valid && appliedCouponResult.coupon) {
+        const couponCodeInUse = appliedCouponResult.coupon.code;
+        const currentMonth = nowIso.slice(0, 7);
+        let priorOrders: { couponCode?: unknown; createdAt?: unknown }[] = [];
+        if (activeCustomerKey) {
+          const priorSnap = await getDocs(
+            query(collection(db, 'orders'), where('phone', '==', activeCustomerKey))
+          );
+          priorOrders = priorSnap.docs.map((d) => d.data());
+        }
+        const isFirstOrder =
+          priorOrders.length === 0 &&
+          (activeLoyaltyWallet ? activeLoyaltyWallet.totalOrders === 0 : true);
+        const revalidation = validateAndCalculateCoupon(
+          couponCodeInUse,
+          coupons,
+          total,
+          currentClock,
+          isFirstOrder
+        );
+        if (!revalidation.valid) {
+          setCheckoutError(revalidation.message);
+          return;
+        }
+        if (
+          priorOrders.some(
+            (o) =>
+              o.couponCode === couponCodeInUse &&
+              typeof o.createdAt === 'string' &&
+              o.createdAt.slice(0, 7) === currentMonth
+          )
+        ) {
+          setCheckoutError('O cupom ' + couponCodeInUse + ' já foi usado por você neste mês.');
+          return;
+        }
+      }
       const docRef = await addDoc(collection(db, 'orders'), {
         tenantId: activeTenant,
         customerName: customerDisplay,
@@ -1056,6 +1126,8 @@ export default function Home() {
         paymentMethod: paymentLabel,
         cashbackRedeemed: cashbackDiscountAmount,
         cashbackEarned: cashbackEarnedCents,
+        couponCode: appliedCouponResult?.coupon?.code ?? null,
+        discountAmount: discountAmount,
         items: cart.map((item) => ({
           id: item.id,
           name: item.name,
@@ -1824,6 +1896,9 @@ export default function Home() {
           <PizzaModal
             key={`${selectedPizza.id}-${editingCartItemId ?? 'new'}`}
             product={selectedPizza}
+            flavors={pizzaFlavorOptions}
+            isBroto={pizzaIsBroto}
+            isDoce={pizzaIsDoce}
             initialSelection={
               editingCartItemId
                 ? {
