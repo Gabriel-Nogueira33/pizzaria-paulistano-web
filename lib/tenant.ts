@@ -37,7 +37,7 @@ export function resolveTenantId(): string {
       host !== 'localhost' &&
       !host.startsWith('127.') &&
       !host.endsWith('.vercel.app') &&
-      !host.endsWith('.run.app')
+      !host.endsWith('.run.app') && !host.endsWith('.netlify.app')
     ) {
       const parts = host.split('.');
       if (parts.length >= 3 && parts[0] !== 'www' && /^[a-z0-9-]+$/.test(parts[0])) {
