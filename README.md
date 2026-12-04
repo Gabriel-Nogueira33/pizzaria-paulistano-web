@@ -20,6 +20,10 @@
 - **Principal (Vercel):** [pizzaria-paulistano-web.vercel.app](https://pizzaria-paulistano-web.vercel.app/)
 - **Alternativa (Netlify):** [pizzariapaulistano.netlify.app](https://pizzariapaulistano.netlify.app/)
 
+## 📸 Prints
+
+![Modal de pizza aberto — Pizza Grande Salgada](docs/screenshots/modal-pizza.png)
+
 ---
 
 ## 1. Visão Executiva do Produto (Executive Overview)
