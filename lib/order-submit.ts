@@ -31,7 +31,10 @@ const SERVER_VALIDATION_NOT_CONFIGURED = 'SERVER_VALIDATION_NOT_CONFIGURED';
  * FIREBASE_SERVICE_ACCOUNT_JSON; veja docs/ADMIN_SETUP.md), a rota responde
  * 503 e o pedido é gravado direto no Firestore, como antes (modo legado).
  * Erros de validação do servidor (400) abortam o pedido e chegam ao
- * cliente; falha de rede na chamada à rota também usa o modo legado.
+ * cliente; falha de rede na chamada à rota, resposta 503 e erro do servidor
+ * (5xx — por exemplo, quota do Firestore esgotada) também usam o modo
+ * legado, para que o pedido não seja perdido quando a validação não
+ * consegue nem ser executada.
  */
 export async function submitOrder(orderData: Record<string, unknown>): Promise<string> {
   try {
@@ -45,13 +48,28 @@ export async function submitOrder(orderData: Record<string, unknown>): Promise<s
       error?: unknown;
       code?: unknown;
     };
+
     if (res.ok && typeof data.orderId === 'string' && data.orderId) {
       return data.orderId;
     }
+
     if (res.status === 503 && data.code === SERVER_VALIDATION_NOT_CONFIGURED) {
       console.warn(
         '[checkout] Validação de pedidos no servidor não configurada; usando gravação direta legada. Veja docs/ADMIN_SETUP.md.'
       );
+      // O catch abaixo grava o pedido direto no Firestore (modo legado).
+      // Sem este throw, a função retornava undefined e o pedido era perdido.
+      throw new Error(SERVER_VALIDATION_NOT_CONFIGURED);
+    } else if (res.status >= 500) {
+      // Erro do servidor sem validação (ex.: 500 sem JSON quando a quota
+      // do Firestore estoura): a validação nem chegou a rejeitar o pedido,
+      // então o catch abaixo usa o modo legado em vez de exibir o erro
+      // genérico de validação.
+      console.warn(
+        '[checkout] /api/orders respondeu com erro do servidor; usando gravação direta legada.',
+        res.status
+      );
+      throw new Error(`SERVER_ERROR_${res.status}`);
     } else {
       throw new OrderValidationError(
         typeof data.error === 'string' && data.error
@@ -61,15 +79,16 @@ export async function submitOrder(orderData: Record<string, unknown>): Promise<s
     }
   } catch (err) {
     if (err instanceof OrderValidationError) throw err;
+
     console.warn('[checkout] API /api/orders indisponível; usando gravação direta legada.', err);
-  }
-  try {
-    const docRef = await addDoc(collection(db, 'orders'), orderData);
-    return docRef.id;
-  } catch (error) {
-    console.error('[checkout] Erro na gravação direta legada do pedido:', error);
-    throw new Error(
-      'Não foi possível registrar seu pedido. Seu carrinho foi mantido — tente novamente.'
-    );
+    try {
+      const docRef = await addDoc(collection(db, 'orders'), orderData);
+      return docRef.id;
+    } catch (error) {
+      console.error('[checkout] Erro na gravação direta legada do pedido:', error);
+      throw new Error(
+        'Não foi possível registrar seu pedido. Seu carrinho foi mantido — tente novamente.'
+      );
+    }
   }
 }
