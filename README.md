@@ -22,6 +22,8 @@
 
 ## 📸 Prints
 
+![Catálogo de pizzas — 4 cartões agrupados](docs/screenshots/catalogo-pizzas.png)
+
 ![Modal de pizza aberto — Pizza Grande Salgada](docs/screenshots/modal-pizza.png)
 
 ---
