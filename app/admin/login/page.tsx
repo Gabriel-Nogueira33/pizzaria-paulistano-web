@@ -162,13 +162,13 @@ export default function AdminLoginPage() {
               </div>
             </div>
 
-            {/* Password / Access Key Field */}
+            {/* Password Field */}
             <div className="space-y-1.5">
               <label
                 htmlFor="login-password"
                 className="block text-[11px] font-black uppercase tracking-wider text-gray-500"
               >
-                Senha ou Chave de Acesso
+                Senha
               </label>
               <div className="relative">
                 <Lock size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
