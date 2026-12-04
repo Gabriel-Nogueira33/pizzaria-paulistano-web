@@ -1,6 +1,8 @@
 export type CheckoutPaymentMethod = 'pix' | 'card' | 'cash';
 export type PixPaymentStatus = 'awaiting' | 'approved';
 
+import QRCode from 'qrcode';
+
 function formatEmvField(id: string, value: string): string {
   const len = value.length.toString().padStart(2, '0');
   return `${id}${len}${value}`;
@@ -36,13 +38,10 @@ export function generatePixCopiaECola(params: {
   const merchantCity = (params.merchantCity || 'SAO PAULO').slice(0, 15);
   const txId = (params.txId || 'PAULISTANO01').replace(/[^A-Za-z0-9]/g, '').slice(0, 25);
   const amountStr = Math.max(0, params.amountInCents / 100).toFixed(2);
-
   const gui = formatEmvField('00', 'br.gov.bcb.pix');
   const keyField = formatEmvField('01', pixKey);
   const merchantAccountInfo = formatEmvField('26', `${gui}${keyField}`);
-
   const additionalData = formatEmvField('62', formatEmvField('05', txId));
-
   const body = [
     formatEmvField('00', '01'),
     merchantAccountInfo,
@@ -55,68 +54,38 @@ export function generatePixCopiaECola(params: {
     additionalData,
     '6304',
   ].join('');
-
   const crc = computeCrc16(body);
   return `${body}${crc}`;
 }
 
 /**
- * Generates a deterministic 21x21 QR Code boolean matrix from the Pix payload
- * with authentic finder patterns and timing modules for crisp SVG rendering.
+ * Gera a matriz de módulos de um QR Code REAL a partir do payload BR Code.
+ *
+ * Usa o pacote `qrcode` (QRCode.create), que codifica o payload conforme o
+ * padrão ISO/IEC 18004 — versão automática, correção de erro nível M e os
+ * padrões de localização e temporização. Qualquer app de banco lê o código
+ * e resolve o pagamento do Pix copia-e-cola.
+ *
+ * A versão anterior preenchia os módulos com um hash pseudoaleatório do
+ * texto: o desenho parecia um QR Code, mas nenhum leitor conseguia
+ * decodificá-lo. Ela foi removida.
  */
 export function generateQrMatrix(payload: string): boolean[][] {
-  const size = 21;
-  const matrix: boolean[][] = Array.from({ length: size }, () =>
-    Array.from({ length: size }, () => false)
-  );
-  const reserved: boolean[][] = Array.from({ length: size }, () =>
-    Array.from({ length: size }, () => false)
-  );
-
-  const placeFinderPattern = (rowOffset: number, colOffset: number) => {
-    for (let r = -1; r <= 7; r++) {
-      for (let c = -1; c <= 7; c++) {
-        const rr = rowOffset + r;
-        const cc = colOffset + c;
-        if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
-        reserved[rr][cc] = true;
-        const isBorder = r === 0 || r === 6 || c === 0 || c === 6;
-        const isInner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        const isInBounds = r >= 0 && r <= 6 && c >= 0 && c <= 6;
-        matrix[rr][cc] = isInBounds && (isBorder || isInner);
+  try {
+    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+    const moduleCount = qr.modules.size;
+    const data = qr.modules.data;
+    const matrix: boolean[][] = [];
+    for (let row = 0; row < moduleCount; row++) {
+      const rowData: boolean[] = [];
+      for (let col = 0; col < moduleCount; col++) {
+        rowData.push(Boolean(data[row * moduleCount + col]));
       }
+      matrix.push(rowData);
     }
-  };
-
-  placeFinderPattern(0, 0);
-  placeFinderPattern(0, size - 7);
-  placeFinderPattern(size - 7, 0);
-
-  // Timing patterns
-  for (let i = 8; i < size - 8; i++) {
-    reserved[6][i] = true;
-    reserved[i][6] = true;
-    matrix[6][i] = i % 2 === 0;
-    matrix[i][6] = i % 2 === 0;
+    return matrix;
+  } catch (error) {
+    console.warn('[pix] Não foi possível gerar o QR Code do payload Pix.', error);
+    return [];
   }
-
-  // Deterministic hash stream from payload
-  let seed = 2166136261;
-  for (let i = 0; i < payload.length; i++) {
-    seed ^= payload.charCodeAt(i);
-    seed = Math.imul(seed, 16777619);
-  }
-
-  let step = 1;
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (reserved[r][c]) continue;
-      const charCode = payload.charCodeAt((r * size + c) % payload.length) || 65;
-      const mixed = (seed ^ Math.imul(charCode + step, 2654435761)) >>> 0;
-      matrix[r][c] = (mixed & 1) === 1;
-      step++;
-    }
-  }
-
-  return matrix;
 }
