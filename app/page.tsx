@@ -570,7 +570,7 @@ export default function Home() {
         ? products.filter(
             (p) =>
               !isPizzaFlavorProduct(p) && (normalizeText(p.name).includes(normalizedQuery) ||
-              normalizeText(p.description).includes(normalizedQuery)
+              normalizeText(p.description).includes(normalizedQuery))
           )
         : products,
     [products, normalizedQuery]
