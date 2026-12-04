@@ -1,6 +1,9 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Negado por padrão: só as coleções abaixo liberam acesso.
     match /{document=**} {
       allow read, write: if false;
     }
@@ -9,8 +12,27 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Papel do usuário, lido do documento `admins/{uid}` (tenantId + role).
+    // O documento é criado manualmente no Console (bootstrap, veja
+    // docs/ADMIN_SETUP.md). Sem ele, o usuário não é admin.
+    function adminData() {
+      return get(
+        /databases/$(database)/documents/admins/$(request.auth.uid)
+      ).data;
+    }
+
     function isAdmin() {
-      return isSignedIn();
+      return isSignedIn()
+        && adminData().role in ['admin', 'superadmin'];
+    }
+
+    // Admin da loja `tenantId` (ou superadmin, que gerencia todas).
+    function isAdminOf(tenantId) {
+      return isSignedIn()
+        && (
+          adminData().role == 'superadmin'
+          || (adminData().role == 'admin' && adminData().tenantId == tenantId)
+        );
     }
 
     function incoming() {
@@ -20,12 +42,28 @@ service cloud.firestore {
     function hasValidTenantId() {
       return !('tenantId' in incoming()) ||
         (incoming().tenantId is string &&
-         incoming().tenantId.size() >= 2 &&
-         incoming().tenantId.size() <= 64);
+        incoming().tenantId.size() >= 2 &&
+        incoming().tenantId.size() <= 64);
+    }
+
+    function hasTenantId() {
+      return 'tenantId' in incoming()
+        && incoming().tenantId is string
+        && incoming().tenantId.size() >= 2
+        && incoming().tenantId.size() <= 64;
+    }
+
+    // Documentos de settings com dados sensíveis (carteiras de fidelidade
+    // e espelho de feedbacks): leitura só para admin.
+    function isSensitiveSettingsDoc(settingId) {
+      return settingId == 'loyalty'
+        || settingId.matches('^loyalty_.*')
+        || settingId == 'feedbacks'
+        || settingId.matches('^feedbacks_.*');
     }
 
     function isValidOrderCreate() {
-      return hasValidTenantId() &&
+      return hasTenantId() &&
         incoming().items is list &&
         incoming().items.size() > 0 &&
         incoming().total is number &&
@@ -34,7 +72,7 @@ service cloud.firestore {
     }
 
     function isValidFeedbackCreate() {
-      return hasValidTenantId() &&
+      return hasTenantId() &&
         incoming().orderId is string &&
         incoming().orderId.size() > 0 &&
         incoming().rating is number &&
@@ -49,43 +87,60 @@ service cloud.firestore {
         incoming().tenantSlug.size() >= 2;
     }
 
+    // Papéis de admin: leitura só do próprio documento; escrita só no Console.
+    match /admins/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    // Checagem de conexão do app.
     match /test/connection {
       allow read: if true;
     }
 
+    // Catálogo: leitura pública; escrita só de admin.
     match /products/{productId} {
       allow read, list: if true;
-      allow write: if isAdmin();
+      allow write: if isAdmin() && hasValidTenantId();
     }
 
+    // Pedidos: criação pelo cliente (modo legado) ou pelo servidor
+    // (Admin SDK, que ignora as regras); leitura/alteração só de admin
+    // da loja do pedido (documentos legados sem tenantId: qualquer admin).
     match /orders/{orderId} {
       allow create: if isValidOrderCreate();
-      allow read, list, update, delete: if isAdmin();
+      allow read, list, update, delete: if isAdmin()
+        && (!('tenantId' in resource.data) || isAdminOf(resource.data.tenantId));
     }
 
+    // Feedbacks: o site público só grava; a leitura é só de admin.
     match /feedbacks/{feedbackId} {
-      allow read, list: if true;
+      allow read, list: if isAdmin();
       allow create: if isValidFeedbackCreate();
       allow update, delete: if isAdmin();
     }
 
+    // Leads do B2B: criação pública validada; o resto é só de admin.
     match /leads/{leadId} {
       allow create: if isValidLeadCreate();
       allow read, list, update, delete: if isAdmin();
     }
 
+    // Cupons (coleção legada): leitura pública; escrita só de admin.
     match /coupons/{couponId} {
       allow read, list: if true;
       allow write: if isAdmin();
     }
 
+    // Carteiras de fidelidade (coleção legada): só admin.
     match /loyalty/{walletId} {
-      allow read, list: if true;
-      allow write: if isAdmin();
+      allow read, list, write: if isAdmin();
     }
 
+    // Configurações da loja: leitura pública, exceto os documentos
+    // sensíveis (fidelidade e feedbacks), que são só de admin.
     match /settings/{settingId} {
-      allow read, list: if true;
+      allow read, list: if isAdmin() || !isSensitiveSettingsDoc(settingId);
       allow write: if isAdmin();
     }
   }
