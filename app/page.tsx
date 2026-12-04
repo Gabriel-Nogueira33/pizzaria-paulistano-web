@@ -268,7 +268,7 @@ const FOGAZZA_FAMILY_PREFIXES: Array<{ family: FogazzaFamilyId; prefixes: string
 ];
 
 function getFogazzaFamily(productName: string): FogazzaFamilyId {
-  const base = normalizeCatalogText(productName).replace(/^fogazzas? (de |do |da |dos |das )?/, '');
+  const base = normalizeText(productName).replace(/^fogazzas? (de |do |da |dos |das )?/, '');
   for (const { family, prefixes } of FOGAZZA_FAMILY_PREFIXES) {
     if (prefixes.some((prefix) => base === prefix || base.startsWith(prefix + ' '))) return family;
   }
