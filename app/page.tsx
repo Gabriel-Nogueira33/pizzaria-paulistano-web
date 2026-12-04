@@ -44,6 +44,7 @@ import {
 } from '../lib/categories';
 import { useCart } from '../hooks/use-cart';
 import { PizzaModal, type FlavorOption, type PizzaProduct } from '../components/pizza-modal';
+import { FogazzaFamilyModal } from '../components/fogazza-family-modal';
 import { ProductCustomizationModal } from '../components/product-customization-modal';
 import { type TrackedOrderSnapshot } from '../components/order-tracking-modal';
 import LoyaltyCashbackBox from '../components/loyalty-cashback-box';
@@ -240,6 +241,68 @@ function buildPizzaGroupCards(allProducts: StoreProduct[]): StoreProduct[] {
     });
   }
   return groups;
+}
+
+type FogazzaFamilyId = 'queijo' | 'frango' | 'carne' | 'peixe' | 'vegetais' | 'especiais';
+
+// Famílias de fogazzas salgadas. O nome do produto começa pela base.
+// Peito de Peru fica em Frango por ser ave.
+const FOGAZZA_FAMILY_LABELS: Record<FogazzaFamilyId, string> = {
+  queijo: 'Fogazzas de Queijo',
+  frango: 'Fogazzas de Frango',
+  carne: 'Fogazzas de Carne',
+  peixe: 'Fogazzas de Peixe',
+  vegetais: 'Fogazzas de Vegetais',
+  especiais: 'Fogazzas Especiais',
+};
+
+const FOGAZZA_FAMILY_ORDER: FogazzaFamilyId[] = ['queijo', 'frango', 'carne', 'peixe', 'vegetais', 'especiais'];
+
+const FOGAZZA_FAMILY_PREFIXES: Array<{ family: FogazzaFamilyId; prefixes: string[] }> = [
+  { family: 'queijo', prefixes: ['4 queijos', 'quatro queijos', 'mussarela', 'marguerita', 'margherita', 'bauru', 'queijo'] },
+  { family: 'frango', prefixes: ['frango', 'peito de peru', 'peru'] },
+  { family: 'carne', prefixes: ['calabresa', 'carne seca', 'carne moida', 'costela', 'lombo', 'toscana', 'bacon', 'carne'] },
+  { family: 'peixe', prefixes: ['camarao', 'atum'] },
+  { family: 'vegetais', prefixes: ['escarola', 'brocolis', 'milho', 'palmito', 'batata'] },
+  { family: 'especiais', prefixes: ['portuguesa', 'baiana', 'americana', 'hot dog', 'fogazza pizza', 'pizza', 'do chef', 'chef', 'caipira'] },
+];
+
+function getFogazzaFamily(productName: string): FogazzaFamilyId {
+  const base = normalizeCatalogText(productName).replace(/^fogazzas? (de |do |da |dos |das )?/, '');
+  for (const { family, prefixes } of FOGAZZA_FAMILY_PREFIXES) {
+    if (prefixes.some((prefix) => base === prefix || base.startsWith(prefix + ' '))) return family;
+  }
+  return 'especiais';
+}
+
+function isFogazzaSalgadaProduct(product: StoreProduct): boolean {
+  return product.category === 'fogazzas-salgadas';
+}
+
+function getFogazzaFamilyFlavors(allProducts: StoreProduct[], familyCardId: string): StoreProduct[] {
+  const familyId = familyCardId.replace('fogazza-family:', '') as FogazzaFamilyId;
+  return allProducts
+    .filter((product) => isFogazzaSalgadaProduct(product) && product.available && getFogazzaFamily(product.name) === familyId)
+    .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+function buildFogazzaFamilyCards(allProducts: StoreProduct[]): StoreProduct[] {
+  return FOGAZZA_FAMILY_ORDER.map((familyId) => {
+    const flavors = getFogazzaFamilyFlavors(allProducts, 'fogazza-family:' + familyId);
+    if (!flavors.length) return null;
+    const label = FOGAZZA_FAMILY_LABELS[familyId];
+    return {
+      id: 'fogazza-family:' + familyId,
+      tenantId: flavors[0].tenantId,
+      name: label,
+      category: 'fogazzas-salgadas',
+      originalCategory: 'Fogazzas',
+      price: Math.min(...flavors.map((flavor) => flavor.price)),
+      image: resolveDefaultProductImage(label, 'fogazzas-salgadas'),
+      description: 'Escolha 1 sabor • ' + flavors.length + ' ' + (flavors.length === 1 ? 'opção' : 'opções'),
+      available: true,
+    };
+  }).filter((card): card is StoreProduct => card !== null);
 }
 
 function normalizeCatalogText(raw: string): string {
@@ -503,6 +566,7 @@ export default function Home() {
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPizza, setSelectedPizza] = useState<PizzaProduct | null>(null);
+  const [selectedFogazzaFamily, setSelectedFogazzaFamily] = useState<StoreProduct | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
   const [editingCartItemId, setEditingCartItemId] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState('');
@@ -564,16 +628,28 @@ export default function Home() {
   // Computed values declared upfront before any callbacks or effects
   const normalizedQuery = useMemo(() => normalizeText(searchQuery), [searchQuery]);
 
+  const fogazzaFamilyCards = useMemo(() => buildFogazzaFamilyCards(products), [products]);
+
   const filteredProducts = useMemo(
     () =>
       normalizedQuery
-        ? products.filter(
+        ? [...products.filter(
             (p) =>
-              !isPizzaFlavorProduct(p) && (normalizeText(p.name).includes(normalizedQuery) ||
+              !isPizzaFlavorProduct(p) && !isFogazzaSalgadaProduct(p) && (normalizeText(p.name).includes(normalizedQuery) ||
               normalizeText(p.description).includes(normalizedQuery))
-          )
+          ),
+          ...fogazzaFamilyCards.filter(
+            (familyCard) =>
+              normalizeText(familyCard.name).includes(normalizedQuery) ||
+              getFogazzaFamilyFlavors(products, familyCard.id).some(
+                (flavor) =>
+                  normalizeText(flavor.name).includes(normalizedQuery) ||
+                  normalizeText(flavor.description).includes(normalizedQuery)
+              )
+          ),
+        ]
         : products,
-    [products, normalizedQuery]
+    [products, normalizedQuery, fogazzaFamilyCards]
   );
 
   // Categories that are active in admin settings, sorted by merchant-configured order
@@ -590,12 +666,14 @@ export default function Home() {
   // Cards agrupados de pizza (um por categoria) e produtos sem os sabores de pizza.
   const pizzaGroupCards = useMemo(() => buildPizzaGroupCards(products), [products]);
   const nonPizzaProducts = useMemo(
-    () => products.filter((product) => !isPizzaFlavorProduct(product)),
+    () => products.filter((product) => !isPizzaFlavorProduct(product) && !isFogazzaSalgadaProduct(product)),
     [products],
   );
   const getSectionProducts = (categoryId: string): StoreProduct[] =>
     categoryId === 'pizzas'
       ? pizzaGroupCards
+      : categoryId === 'fogazzas-salgadas'
+      ? fogazzaFamilyCards
       : nonPizzaProducts.filter((product) => product.category === categoryId);
   const selectedPizzaCatalogProduct = useMemo(
     () => (selectedPizza ? (selectedPizza.id.startsWith('pizza-group:') ? pizzaGroupCards.find((card) => card.id === selectedPizza.id) ?? null : products.find((p) => p.id === selectedPizza.id) ?? null) : null),
@@ -1299,6 +1377,10 @@ export default function Home() {
 
   const handleProductClick = (product: StoreProduct) => {
     if (!product.available) return;
+    if (product.id.startsWith('fogazza-family:')) {
+      setSelectedFogazzaFamily(product);
+      return;
+    }
     if (isCustomizablePizza(product)) {
       setEditingCartItemId(null);
       setSelectedPizza(product);
@@ -1950,7 +2032,20 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      {/* Product customization modal */}
+      {/* Fogazza family modal */}
+<FogazzaFamilyModal
+  open={!!selectedFogazzaFamily}
+  familyLabel={selectedFogazzaFamily?.name ?? ''}
+  familyImage={selectedFogazzaFamily?.image ?? ''}
+  flavors={selectedFogazzaFamily ? getFogazzaFamilyFlavors(products, selectedFogazzaFamily.id) : []}
+  onClose={() => setSelectedFogazzaFamily(null)}
+  onSelect={(flavor) => {
+    addItem(flavor);
+    setSelectedFogazzaFamily(null);
+  }}
+/>
+
+{/* Product customization modal */}
       <AnimatePresence>
         {selectedProduct && (
           <ProductCustomizationModal
