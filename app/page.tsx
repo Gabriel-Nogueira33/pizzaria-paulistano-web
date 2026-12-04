@@ -598,8 +598,8 @@ export default function Home() {
       ? pizzaGroupCards
       : nonPizzaProducts.filter((product) => product.category === categoryId);
   const selectedPizzaCatalogProduct = useMemo(
-    () => (selectedPizza ? (selectedPizza.id.startsWith('pizza-group:') ? selectedPizza : products.find((p) => p.id === selectedPizza.id) ?? null) : null),
-    [selectedPizza, products]
+    () => (selectedPizza ? (selectedPizza.id.startsWith('pizza-group:') ? pizzaGroupCards.find((card) => card.id === selectedPizza.id) ?? null : products.find((p) => p.id === selectedPizza.id) ?? null) : null),
+    [selectedPizza, products, pizzaGroupCards]
   );
   const pizzaFlavorOptions = useMemo(
     () =>
