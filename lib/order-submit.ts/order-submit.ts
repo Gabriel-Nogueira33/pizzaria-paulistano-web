@@ -1,6 +1,6 @@
 import { addDoc, collection } from 'firebase/firestore';
 
-import { db } from './firebase';
+import { db } from '@/lib/firebase';
 
 /**
  * Erro devolvido pela validação do pedido no servidor (/api/orders).
