@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
-import { addDoc, collection, doc, getDocs, onSnapshot, query, setDoc, where, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
+import { collection, doc, getDocs, onSnapshot, query, setDoc, where, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
 
 import {
   db,
@@ -52,7 +52,6 @@ import { CatalogSectionSkeleton } from '../components/ui/skeleton';
 const CheckoutPaymentModal = dynamic(() => import('../components/checkout-payment-modal'));
 const OrderTrackingModal = dynamic(() => import('../components/order-tracking-modal'));
 import {
-  parseLoyaltyWallets,
   readLocalLoyaltyWallets,
   writeLocalLoyaltyWallets,
   calculateCashbackEarned,
@@ -64,6 +63,7 @@ import {
   calculateGeoShippingQuote,
   type GeoShippingQuote,
 } from '../lib/maps';
+import { submitOrder } from '../lib/order-submit';
 import {
   parseNeighborhoodFees,
   type NeighborhoodFee,
@@ -929,38 +929,7 @@ export default function Home() {
     const localWallets = readLocalLoyaltyWallets(activeTenant);
     setLoyaltyWallets(localWallets);
 
-    const loyaltyRef = doc(db, 'settings', getLoyaltySettingsDocId(activeTenant));
-    const unsubLoyalty = onSnapshot(
-      loyaltyRef,
-      (snap) => {
-        const latestLocal = readLocalLoyaltyWallets(activeTenant);
-        if (snap.exists()) {
-          const data = snap.data() as Record<string, unknown>;
-          const remoteWallets = parseLoyaltyWallets(data.wallets, activeTenant);
-          const merged: Record<string, CustomerLoyaltyWallet> = {
-            ...remoteWallets,
-            ...latestLocal,
-          };
-          for (const key of Object.keys(remoteWallets)) {
-            const r = remoteWallets[key];
-            const l = latestLocal[key];
-            if (r && l) {
-              merged[key] =
-                new Date(r.updatedAt).getTime() >= new Date(l.updatedAt).getTime() ? r : l;
-            }
-          }
-          setLoyaltyWallets(merged);
-        } else {
-          setLoyaltyWallets(latestLocal);
-        }
-      },
-      (err) => {
-        console.error('[loyalty] Erro ao carregar programa de fidelidade:', err);
-      }
-    );
-
-    return () => unsubLoyalty();
-  }, [mounted]);
+    }, [mounted]);
 
   const handleLookupCustomer = useCallback(
     (normalizedKey: string, rawInput: string) => {
@@ -987,6 +956,23 @@ export default function Home() {
         writeLocalLoyaltyWallets(activeTenant, next);
         return next;
       });
+
+      // Busca a carteira no servidor (GET /api/loyalty); sem o servidor
+      // configurado, mantém apenas o cache local.
+      fetch('/api/loyalty?tenantId=' + encodeURIComponent(activeTenant) + '&customerKey=' + encodeURIComponent(normalizedKey))
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          const wallet = (data as { wallet?: CustomerLoyaltyWallet } | null)?.wallet;
+          if (!wallet) return;
+          setLoyaltyWallets((prev) => {
+            const next = { ...prev, [normalizedKey]: wallet };
+            writeLocalLoyaltyWallets(activeTenant, next);
+            return next;
+          });
+        })
+        .catch(() => {
+          /* sem servidor de fidelidade: usa só o cache local */
+        });
     },
     []
   );
@@ -1135,46 +1121,9 @@ export default function Home() {
       customerIdentifier.trim() ||
       'Cliente Online';
 
-    let createdOrderId = `local-${Date.now()}`;
+    let createdOrderId: string | null = null;
     try {
-      // Revalidação completa do cupom na confirmação: primeiro pedido e 1 uso por mês por cliente.
-      if (appliedCouponResult?.valid && appliedCouponResult.coupon) {
-        const couponCodeInUse = appliedCouponResult.coupon.code;
-        const currentMonth = nowIso.slice(0, 7);
-        let priorOrders: { couponCode?: unknown; createdAt?: unknown }[] = [];
-        if (activeCustomerKey) {
-          const priorSnap = await getDocs(
-            query(collection(db, 'orders'), where('phone', '==', activeCustomerKey))
-          );
-          priorOrders = priorSnap.docs.map((d) => d.data());
-        }
-        const isFirstOrder =
-          priorOrders.length === 0 &&
-          (activeLoyaltyWallet ? activeLoyaltyWallet.totalOrders === 0 : true);
-        const revalidation = validateAndCalculateCoupon(
-          couponCodeInUse,
-          coupons,
-          total,
-          currentClock,
-          isFirstOrder
-        );
-        if (!revalidation.valid) {
-          setCheckoutError(revalidation.message);
-          return;
-        }
-        if (
-          priorOrders.some(
-            (o) =>
-              o.couponCode === couponCodeInUse &&
-              typeof o.createdAt === 'string' &&
-              o.createdAt.slice(0, 7) === currentMonth
-          )
-        ) {
-          setCheckoutError('O cupom ' + couponCodeInUse + ' já foi usado por você neste mês.');
-          return;
-        }
-      }
-      const docRef = await addDoc(collection(db, 'orders'), {
+      const orderData = {
         tenantId: activeTenant,
         customerName: customerDisplay,
         phone: activeCustomerKey || undefined,
@@ -1208,11 +1157,18 @@ export default function Home() {
         total: finalTotal,
         status: 'pending',
         createdAt: nowIso,
-      });
-      createdOrderId = docRef.id;
+      };
+      createdOrderId = await submitOrder(orderData);
     } catch (err) {
       console.error('[checkout] Erro ao gravar pedido no Firestore:', err);
+          setCheckoutError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'Não foi possível registrar seu pedido. Seu carrinho foi mantido — tente novamente.'
+          );
+          return;
     }
+      if (!createdOrderId) return;
 
     // Update customer loyalty wallet balance (deduct redeemed + credit 5% earned)
     if (activeCustomerKey) {
@@ -1987,9 +1943,8 @@ export default function Home() {
                 if (goToPayment) setShowCart(true);
                 return;
               }
-              if (!goToPayment) return;
               for (let count = 0; count < quantity; count++) addItem(customizedItem);
-              setShowCart(true);
+              if (goToPayment) setShowCart(true);
             }}
           />
         )}
