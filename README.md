@@ -15,6 +15,13 @@
 
 ---
 
+## 🔗 Demonstração ao vivo
+
+- **Principal (Vercel):** [pizzaria-paulistano-web.vercel.app](https://pizzaria-paulistano-web.vercel.app/)
+- **Alternativa (Netlify):** [pizzariapaulistano.netlify.app](https://pizzariapaulistano.netlify.app/)
+
+---
+
 ## 1. Visão Executiva do Produto (Executive Overview)
 
 **Pizzaria Paulistano Web** é uma plataforma SaaS **Multi-Tenant White-Label** de alta conversão projetada para redes de pizzarias, esfiharias, gelaterias e franquias de fast-food. Inspirada nos padrões de experiência do usuário de plataformas líderes como **iFood**, **Keeta** e **Anota Aí**, a arquitetura elimina taxas de intermediação de marketplaces ao oferecer um ecossistema próprio completo:
