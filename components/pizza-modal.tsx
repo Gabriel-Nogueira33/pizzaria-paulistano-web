@@ -15,7 +15,7 @@ export interface PizzaProduct {
   description: string;
 }
 
-interface FlavorOption {
+export interface FlavorOption {
   id: string;
   name: string;
   ingredients: string;
@@ -83,6 +83,11 @@ const BROTO_ADDITIONS = [
 
 interface PizzaModalProps {
   product: PizzaProduct | null;
+  /** Sabores reais vindos do catálogo (Firestore). Quando vazio, usa a lista fixa FLAVORS. */
+  flavors?: FlavorOption[];
+  /** Quando informados, determinam broto/doce pela categoria do produto (não pelo nome). */
+  isBroto?: boolean;
+  isDoce?: boolean;
   initialSelection?: {
     flavors: string[];
     crust?: string;
@@ -108,10 +113,11 @@ interface PizzaModalProps {
   ) => void;
 }
 
-export function PizzaModal({ product, initialSelection, onClose, onConfirm }: PizzaModalProps) {
+export function PizzaModal({ product, flavors, isBroto: isBrotoProp, isDoce: isDoceProp, initialSelection, onClose, onConfirm }: PizzaModalProps) {
+  const flavorOptions = flavors && flavors.length > 0 ? flavors : FLAVORS;
   const isEditing = Boolean(initialSelection);
-  const isBroto = product ? product.name.toLowerCase().includes('broto') : false;
-  const isDoce = product ? product.name.toLowerCase().includes('doce') : false;
+  const isBroto = isBrotoProp ?? (product ? product.name.toLowerCase().includes('broto') : false);
+  const isDoce = isDoceProp ?? (product ? product.name.toLowerCase().includes('doce') : false);
   const maxFlavors = isBroto ? 2 : 3;
   const crustOptions = product ? (isBroto ? [] : isDoce ? SWEET_CRUST_OPTIONS : SAVORY_CRUST_OPTIONS) : [];
   const additionOptions = isDoce
@@ -121,7 +127,7 @@ export function PizzaModal({ product, initialSelection, onClose, onConfirm }: Pi
 
   const [selectedFlavors, setSelectedFlavors] = useState<string[]>(() =>
     initialSelection?.flavors.flatMap((name) => {
-      const flavor = FLAVORS.find((option) => option.name === name);
+      const flavor = flavorOptions.find((option) => option.name === name);
       return flavor ? [flavor.id] : [];
     }) ?? []
   );
@@ -144,7 +150,7 @@ export function PizzaModal({ product, initialSelection, onClose, onConfirm }: Pi
   const unitPrice = useMemo(() => {
     if (!product) return 0;
     if (selectedFlavors.length === 0) return product.price + crustObj.price;
-    const chosen = FLAVORS.filter((f) => selectedFlavors.includes(f.id));
+    const chosen = flavorOptions.filter((f) => selectedFlavors.includes(f.id));
     const maxFlavorPrice = Math.max(
       ...chosen.map((f) => (isBroto ? f.priceBroto : f.priceGrande))
     );
@@ -157,7 +163,7 @@ export function PizzaModal({ product, initialSelection, onClose, onConfirm }: Pi
   const canProceed = selectedFlavors.length >= 1 && selectedFlavors.length <= maxFlavors;
   const totalPrice = unitPrice * quantity;
 
-  const availableFlavors = FLAVORS.filter((f) => {
+  const availableFlavors = flavorOptions.filter((f) => {
     const matchesType = isDoce ? f.type === 'doce' : f.type === 'salgada';
     const matchesQuery =
       f.name.toLowerCase().includes(flavorSearch.toLowerCase()) ||
@@ -190,7 +196,7 @@ export function PizzaModal({ product, initialSelection, onClose, onConfirm }: Pi
 
   const handleFinalizeChoice = (goToPayment: boolean) => {
     if (!canProceed || additionCount > maxAdditions) return;
-    const chosenNames = FLAVORS.filter((f) => selectedFlavors.includes(f.id)).map((f) => f.name);
+    const chosenNames = flavorOptions.filter((f) => selectedFlavors.includes(f.id)).map((f) => f.name);
     const fraction = chosenNames.length === 1 ? '' : `1/${chosenNames.length} `;
     const summaryText = chosenNames.map((n) => `${fraction}${n}`).join(' + ');
     const additionsText = selectedAdditions
