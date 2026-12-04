@@ -14,6 +14,8 @@ export interface DiscountCoupon {
   /** Optional ISO date string (YYYY-MM-DD) for expiration */
   expiresAt?: string;
   active: boolean;
+  /** Quando true, o cupom só vale para o primeiro pedido do cliente */
+  firstOrderOnly?: boolean;
 }
 
 export interface CouponValidationResult {
@@ -70,6 +72,7 @@ export function parseCoupons(
           ? obj.expiresAt.trim()
           : undefined,
       active: obj.active !== false,
+      firstOrderOnly: obj.firstOrderOnly === true,
     });
   }
 
@@ -80,7 +83,8 @@ export function validateAndCalculateCoupon(
   rawCode: string,
   coupons: DiscountCoupon[],
   subtotalInCents: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  isFirstOrder?: boolean
 ): CouponValidationResult {
   const normalizedCode = rawCode.trim().toUpperCase();
   if (!normalizedCode) {
@@ -108,6 +112,15 @@ export function validateAndCalculateCoupon(
       coupon,
       discountAmount: 0,
       message: `O cupom "${coupon.code}" está inativo no momento.`,
+    };
+  }
+
+  if (coupon.firstOrderOnly && isFirstOrder === false) {
+    return {
+      valid: false,
+      coupon,
+      discountAmount: 0,
+      message: 'O cupom "' + coupon.code + '" é válido apenas para o primeiro pedido.',
     };
   }
 
