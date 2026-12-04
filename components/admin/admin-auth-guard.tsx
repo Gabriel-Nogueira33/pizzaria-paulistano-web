@@ -2,9 +2,12 @@
 
 import { useState, useEffect, type ReactNode } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import { onIdTokenChanged } from 'firebase/auth';
 import { ShieldCheck } from 'lucide-react';
+import { auth } from '@/lib/firebase';
 import {
   getAdminSession,
+  refreshAdminSessionCookie,
   signOutAdmin,
   type AdminSession,
 } from '@/lib/admin-auth';
@@ -23,13 +26,21 @@ export default function AdminAuthGuard({ children }: AdminAuthGuardProps) {
   const [checking, setChecking] = useState(true);
 
   useEffect(() => {
-    const activeSession = getAdminSession();
-    if (!activeSession) {
-      router.replace(`/admin/login?next=${encodeURIComponent(pathname || '/admin/dashboard')}`);
-      return;
-    }
-    setSession(activeSession);
-    setChecking(false);
+    // A sessão legada (só localStorage, sem usuário Firebase) não é mais
+    // válida: exige usuário autenticado no Firebase Auth e sessão com o
+    // mesmo uid. Renova o cookie HttpOnly quando o ID token é atualizado.
+    const unsubscribe = onIdTokenChanged(auth, async (user) => {
+      const storedSession = getAdminSession();
+      if (!user || !storedSession || storedSession.uid !== user.uid) {
+        await signOutAdmin();
+        router.replace(`/admin/login?next=${encodeURIComponent(pathname || '/admin/dashboard')}`);
+        return;
+      }
+      await refreshAdminSessionCookie();
+      setSession(storedSession);
+      setChecking(false);
+    });
+    return () => unsubscribe();
   }, [pathname, router]);
 
   const handleLogout = async () => {
