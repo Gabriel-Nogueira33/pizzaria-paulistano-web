@@ -193,6 +193,55 @@ function buildPizzaFlavorOptions(product: StoreProduct, allProducts: StoreProduc
 // Normalization & Image Resolution Helpers
 // ---------------------------------------------------------------------------
 
+const PIZZA_GROUP_LABELS: Record<string, string> = {
+  'Pizzas Grandes Salgadas': 'Pizza Grande Salgada',
+  'Pizzas Grandes Doces': 'Pizza Grande Doce',
+  'Pizzas Grandes': 'Pizza Grande',
+  'Pizza Broto Salgada': 'Pizza Broto Salgada',
+  'Pizza Broto Doce': 'Pizza Broto Doce',
+};
+
+const PIZZA_GROUP_ORDER = [
+  'Pizzas Grandes Salgadas',
+  'Pizzas Grandes Doces',
+  'Pizzas Grandes',
+  'Pizza Broto Salgada',
+  'Pizza Broto Doce',
+];
+
+function isPizzaFlavorProduct(product: StoreProduct): boolean {
+  return (
+    PIZZA_ORIGINAL_CATEGORIES.has(product.originalCategory) ||
+    /^Pizza +(Grande|Broto) /i.test(product.name)
+  );
+}
+
+function buildPizzaGroupCards(allProducts: StoreProduct[]): StoreProduct[] {
+  const groups: StoreProduct[] = [];
+  for (const originalCategory of PIZZA_GROUP_ORDER) {
+    const flavors = allProducts.filter(
+      (product) => product.originalCategory === originalCategory && product.available,
+    );
+    if (flavors.length === 0) continue;
+    const minPrice = Math.min(...flavors.map((product) => product.price));
+    const label = PIZZA_GROUP_LABELS[originalCategory] ?? originalCategory;
+    const isBroto = normalizeText(originalCategory).includes('broto');
+    groups.push({
+      id: 'pizza-group:' + originalCategory,
+      tenantId: flavors[0].tenantId,
+      name: label,
+      category: 'pizzas',
+      originalCategory,
+      price: minPrice,
+      image: resolveDefaultProductImage(label, 'pizzas'),
+      description: isBroto ? 'Escolha até 2 sabores' : 'Escolha até 3 sabores',
+      available: true,
+      meta: 'A partir de',
+    });
+  }
+  return groups;
+}
+
 function normalizeCatalogText(raw: string): string {
   return raw
     .trim()
@@ -520,7 +569,7 @@ export default function Home() {
       normalizedQuery
         ? products.filter(
             (p) =>
-              normalizeText(p.name).includes(normalizedQuery) ||
+              !isPizzaFlavorProduct(p) && (normalizeText(p.name).includes(normalizedQuery) ||
               normalizeText(p.description).includes(normalizedQuery)
           )
         : products,
@@ -537,8 +586,19 @@ export default function Home() {
   const activeCategoryIds = useMemo(() => new Set(products.map((p) => p.category)), [products]);
 
   const total = useMemo(() => cart.reduce((acc, c) => acc + c.price * c.quantity, 0), [cart]);
+
+  // Cards agrupados de pizza (um por categoria) e produtos sem os sabores de pizza.
+  const pizzaGroupCards = useMemo(() => buildPizzaGroupCards(products), [products]);
+  const nonPizzaProducts = useMemo(
+    () => products.filter((product) => !isPizzaFlavorProduct(product)),
+    [products],
+  );
+  const getSectionProducts = (categoryId: string): StoreProduct[] =>
+    categoryId === 'pizzas'
+      ? pizzaGroupCards
+      : nonPizzaProducts.filter((product) => product.category === categoryId);
   const selectedPizzaCatalogProduct = useMemo(
-    () => (selectedPizza ? products.find((p) => p.id === selectedPizza.id) ?? null : null),
+    () => (selectedPizza ? (selectedPizza.id.startsWith('pizza-group:') ? selectedPizza : products.find((p) => p.id === selectedPizza.id) ?? null) : null),
     [selectedPizza, products]
   );
   const pizzaFlavorOptions = useMemo(
@@ -1297,6 +1357,14 @@ export default function Home() {
   };
 
   const handleEditItem = (item: (typeof cart)[number]) => {
+    if (item.id.startsWith('pizza-group:')) {
+      const groupCard = pizzaGroupCards.find((card) => card.id === item.id);
+      if (!groupCard) return;
+      setEditingCartItemId(item.cartItemId);
+      setSelectedProduct(null);
+      setSelectedPizza(groupCard);
+      return;
+    }
     const product = products.find(
       (candidate) =>
         candidate.id === item.id ||
@@ -1596,8 +1664,7 @@ export default function Home() {
                           <div className="w-12 h-0.5 bg-amber-400" />
                         </div>
                         <div className="flex overflow-x-auto no-scrollbar gap-6 pb-4">
-                          {products
-                            .filter((p) => p.category === category.id)
+                          {getSectionProducts(category.id)
                             .map((product) => (
                               <motion.div
                                 key={product.id}
@@ -1675,8 +1742,7 @@ export default function Home() {
                           )}
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          {products
-                            .filter((p) => p.category === category.id)
+                          {getSectionProducts(category.id)
                             .map((product) => (
                               <motion.div
                                 key={product.id}
