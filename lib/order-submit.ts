@@ -18,6 +18,26 @@ export class OrderValidationError extends Error {
 const SERVER_VALIDATION_NOT_CONFIGURED = 'SERVER_VALIDATION_NOT_CONFIGURED';
 
 /**
+ * Remove campos `undefined` (inclusive aninhados) antes de gravar direto
+ * no Firestore. O SDK do Firestore rejeita valores `undefined` — e o
+ * pedido montado no checkout tem campos opcionais (phone,
+ * deliveryAddress, deliveryRule, notes etc.) que ficam `undefined` quando
+ * não informados. Sem esta limpeza, a gravação direta legada falhava
+ * sempre, mesmo com as regras permitindo a criação do pedido.
+ */
+function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((item) => stripUndefined(item)) as T;
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([, fieldValue]) => fieldValue !== undefined)
+        .map(([key, fieldValue]) => [key, stripUndefined(fieldValue)]),
+    ) as T;
+  }
+  return value;
+}
+
+/**
  * Envia o pedido para validação no servidor (POST /api/orders) e retorna o
  * id do pedido gravado.
  *
@@ -82,7 +102,7 @@ export async function submitOrder(orderData: Record<string, unknown>): Promise<s
 
     console.warn('[checkout] API /api/orders indisponível; usando gravação direta legada.', err);
     try {
-      const docRef = await addDoc(collection(db, 'orders'), orderData);
+      const docRef = await addDoc(collection(db, 'orders'), stripUndefined(orderData));
       return docRef.id;
     } catch (error) {
       console.error('[checkout] Erro na gravação direta legada do pedido:', error);
