@@ -1,34 +1,64 @@
 'use client';
 
-import {
-  signInWithEmailAndPassword,
-  signOut,
-} from 'firebase/auth';
-import { auth } from './firebase';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from './firebase';
 import { DEFAULT_TENANT_ID } from './tenant';
 
 export const ADMIN_SESSION_STORAGE_KEY = 'paulistano_admin_session_v1';
 export const ADMIN_TOKEN_COOKIE_NAME = 'paulistano_admin_token';
 export const ADMIN_TENANT_COOKIE_NAME = 'paulistano_admin_tenant';
 
+export type AdminRole = 'admin' | 'superadmin';
+
 export interface AdminSession {
+  uid: string;
   email: string;
   tenantId: string;
+  role: AdminRole;
+  /** De onde veio o papel: documento `admins/{uid}` ou modo legado (sem documento). */
+  roleSource: 'admins_doc' | 'legacy';
   authenticatedAt: string;
-  authMode: 'firebase' | 'tenant_key';
 }
 
-function setSessionCookies(tenantId: string, tokenValue: string) {
+function setTenantCookie(tenantId: string) {
   if (typeof document === 'undefined') return;
   const maxAge = 60 * 60 * 24 * 7; // 7 days
-  document.cookie = `${ADMIN_TOKEN_COOKIE_NAME}=${encodeURIComponent(tokenValue)}; path=/; max-age=${maxAge}; SameSite=Lax`;
   document.cookie = `${ADMIN_TENANT_COOKIE_NAME}=${encodeURIComponent(tenantId)}; path=/; max-age=${maxAge}; SameSite=Lax`;
 }
 
-function clearSessionCookies() {
+function clearTenantCookie() {
   if (typeof document === 'undefined') return;
-  document.cookie = `${ADMIN_TOKEN_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
   document.cookie = `${ADMIN_TENANT_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+}
+
+function saveSession(session: AdminSession) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(session));
+}
+
+function clearStoredSession() {
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+  }
+  clearTenantCookie();
+}
+
+/** Cria/atualiza o cookie HttpOnly da sessão a partir do ID token atual. */
+export async function refreshAdminSessionCookie(forceRefresh = false): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user) return false;
+  try {
+    const idToken = await user.getIdToken(forceRefresh);
+    const res = await fetch('/api/admin/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export function getAdminSession(): AdminSession | null {
@@ -38,20 +68,26 @@ export function getAdminSession(): AdminSession | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (
+      typeof parsed.uid !== 'string' ||
+      !parsed.uid ||
       typeof parsed.email !== 'string' ||
       typeof parsed.tenantId !== 'string' ||
       !parsed.tenantId.trim()
     ) {
+      // Sessão legada (sem uid) não é mais válida: exige novo login.
       return null;
     }
+    const role = parsed.role === 'superadmin' ? 'superadmin' : 'admin';
     return {
+      uid: parsed.uid,
       email: parsed.email,
       tenantId: parsed.tenantId.trim().toLowerCase(),
+      role,
+      roleSource: parsed.roleSource === 'admins_doc' ? 'admins_doc' : 'legacy',
       authenticatedAt:
         typeof parsed.authenticatedAt === 'string'
           ? parsed.authenticatedAt
           : new Date().toISOString(),
-      authMode: parsed.authMode === 'firebase' ? 'firebase' : 'tenant_key',
     };
   } catch {
     return null;
@@ -76,39 +112,70 @@ export async function signInAdmin(params: {
     throw new Error('Informe um e-mail administrativo válido.');
   }
   if (trimmedPassword.length < 6) {
-    throw new Error('A senha ou chave de acesso deve ter pelo menos 6 caracteres.');
+    throw new Error('A senha deve ter pelo menos 6 caracteres.');
   }
-  let authMode: 'firebase' | 'tenant_key' = 'tenant_key';
-  // 1. Try Firebase Email/Password authentication first
+
+  // Autenticação somente por Firebase Auth. Não há mais chave de acesso
+  // embutida no cliente (NEXT_PUBLIC_ADMIN_ACCESS_KEY foi removida).
+  let uid: string;
   try {
-    await signInWithEmailAndPassword(auth, trimmedEmail, trimmedPassword);
-    authMode = 'firebase';
+    const cred = await signInWithEmailAndPassword(auth, trimmedEmail, trimmedPassword);
+    uid = cred.user.uid;
   } catch {
-    // Segurança: sem usuário válido no Firebase Auth, o login só é
-    // permitido quando a chave de acesso configurada confere exatamente.
-    // Não há fallback para sessão anônima: sem Auth válido e sem chave
-    // válida, o login falha e nenhuma sessão administrativa é criada.
-    const configuredKey = process.env.NEXT_PUBLIC_ADMIN_ACCESS_KEY?.trim();
-    if (configuredKey && trimmedPassword === configuredKey) {
-      authMode = 'tenant_key';
-    } else {
-      throw new Error('Credenciais administrativas inválidas.');
-    }
+    throw new Error('Credenciais administrativas inválidas.');
   }
+
+  // Papel por usuário: documento `admins/{uid}` (tenantId + role).
+  // Enquanto o documento não existir (bootstrap pendente, veja
+  // docs/ADMIN_SETUP.md), usa o papel legado `admin` com aviso, para não
+  // travar o login entre o deploy e o bootstrap.
+  let role: AdminRole = 'admin';
+  let roleSource: AdminSession['roleSource'] = 'legacy';
+  let rejected = false;
+  try {
+    const adminSnap = await getDoc(doc(db, 'admins', uid));
+    if (adminSnap.exists()) {
+      const data = adminSnap.data();
+      const docTenant = typeof data.tenantId === 'string' ? data.tenantId : '';
+      const docRole =
+        data.role === 'superadmin' ? 'superadmin' : data.role === 'admin' ? 'admin' : null;
+      if (docRole && (docTenant === normalizedTenant || docRole === 'superadmin')) {
+        role = docRole;
+        roleSource = 'admins_doc';
+      } else if (docRole) {
+        rejected = true;
+      }
+    } else {
+      console.warn(
+        '[admin-auth] Documento admins/%s não encontrado; usando papel legado até o bootstrap (docs/ADMIN_SETUP.md).',
+        uid,
+      );
+    }
+  } catch (err) {
+    // Leitura negada ou ausente (regras ainda não publicadas): papel legado.
+    console.warn('[admin-auth] Não foi possível ler o papel do admin; usando papel legado.', err);
+  }
+  if (rejected) {
+    await signOut(auth);
+    throw new Error('Este usuário não é administrador desta loja.');
+  }
+
   const session: AdminSession = {
+    uid,
     email: trimmedEmail,
     tenantId: normalizedTenant,
+    role,
+    roleSource,
     authenticatedAt: new Date().toISOString(),
-    authMode,
   };
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(
-      ADMIN_SESSION_STORAGE_KEY,
-      JSON.stringify(session),
-    );
+  saveSession(session);
+  setTenantCookie(normalizedTenant);
+
+  // O cookie HttpOnly com o ID token é criado no servidor.
+  const cookieOk = await refreshAdminSessionCookie(true);
+  if (!cookieOk) {
+    console.warn('[admin-auth] Não foi possível criar o cookie de sessão no servidor.');
   }
-  const tokenValue = `${normalizedTenant}:${trimmedEmail}:${Date.now()}`;
-  setSessionCookies(normalizedTenant, tokenValue);
   return session;
 }
 
@@ -116,10 +183,12 @@ export async function signOutAdmin(): Promise<void> {
   try {
     await signOut(auth);
   } catch {
-    // Ignore Firebase signOut errors if offline or in tenant_key mode
+    // Ignora erros do signOut quando offline.
   }
-  if (typeof window !== 'undefined') {
-    window.localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+  clearStoredSession();
+  try {
+    await fetch('/api/admin/session', { method: 'DELETE' });
+  } catch {
+    // Ignora falhas de rede no logout.
   }
-  clearSessionCookies();
 }
