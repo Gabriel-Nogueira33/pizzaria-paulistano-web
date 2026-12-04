@@ -1513,7 +1513,7 @@ export default function Home() {
               </button>
             )}
           </div>
-          <div ref={tabStripRef} className="relative flex overflow-x-auto no-scrollbar py-1 gap-2">
+          <div ref={tabStripRef} className="relative flex overflow-x-auto no-scrollbar py-1 gap-2 lg:flex-wrap lg:justify-center lg:overflow-x-visible">
             {visibleStoreCategories
               .filter((cat) => catalogStatus !== 'ready' || activeCategoryIds.has(cat.id))
               .map((cat) => {
