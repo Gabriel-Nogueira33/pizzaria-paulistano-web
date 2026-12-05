@@ -17,6 +17,7 @@ import {
   User,
   Phone,
   MapPin,
+  MessageCircle,
   AlertCircle,
   RefreshCw,
   ArrowRight,
@@ -263,6 +264,29 @@ function formatOrderDateTime(date: Date): string {
 
 function KdsColumnSkeleton() {
   return <KdsBoardSkeleton />;
+}
+
+function buildWhatsAppConfirmationUrl(order: KdsOrder): string | null {
+  if (!order.phone) return null;
+  const digits = order.phone.replace(/\D/g, "");
+  if (!digits) return null;
+  const whatsappNumber = digits.startsWith("55") ? digits : `55${digits}`;
+  const items = order.items.map((item) => `• ${item.quantity}x ${item.name}`).join("\n");
+  const address = order.address
+    ? `${order.address}${order.neighborhood ? ` - ${order.neighborhood}` : ""}`
+    : "Não informado";
+  const message = [
+    `Olá, ${order.customerName}! Aqui é da Pizzaria Paulistano.`,
+    `Seu pedido #${order.id.slice(-5).toUpperCase()} foi confirmado!`,
+    "",
+    "Itens:",
+    items,
+    "",
+    `Endereço de entrega: ${address}`,
+    `Pagamento: ${order.paymentMethod}`,
+    `Total: ${formatBRL(order.total)}`,
+  ].join("\n");
+  return `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(message)}`;
 }
 
 export default function KdsBoard() {
@@ -821,7 +845,22 @@ export default function KdsBoard() {
                               >
                                 <Printer size={13} />
                                 <span>Imprimir</span>
-                              </button>
+      </button>
+      {order.phone ? (
+        <button
+          type="button"
+          onClick={() => {
+            const url = buildWhatsAppConfirmationUrl(order);
+            if (url) window.open(url, "_blank", "noopener,noreferrer");
+          }}
+          title="Enviar confirmação no WhatsApp"
+          aria-label={`Enviar confirmação do pedido de ${order.customerName} no WhatsApp`}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-black uppercase tracking-wider text-[#2D1B14] hover:border-[#25D366] hover:bg-gray-50 transition-all shrink-0"
+        >
+          <MessageCircle size={13} />
+          <span>Enviar confirmação no WhatsApp</span>
+        </button>
+      ) : null}
                             </div>
                             <h4 className="mt-1.5 text-sm font-black text-[#2D1B14] flex items-center gap-1.5">
                               <User size={14} className="text-gray-400 shrink-0" />
