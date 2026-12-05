@@ -326,16 +326,7 @@ function normalizeCatalogText(raw: string): string {
     .replace(/^Fanta\s+2\s*L$/i, 'Fanta 2L');
 }
 
-function normalizeCatalogPrice(name: string, rawPrice: number): number {
-  const norm = normalizeText(name);
-  // Roleta de Açaí starts at Médio (R$ 35,00 = 3500) in ProductCustomizationModal
-  if (norm.includes('roleta') && rawPrice === 4500) {
-    return 3500;
-  }
-  // Esfiha Carne legacy seed 250 -> align with entry savory esfiha tier (R$ 3,50 = 350)
-  if (norm === 'esfiha carne' && rawPrice === 250) {
-    return 350;
-  }
+/* Firestore é a única fonte de preço. */ function normalizeCatalogPrice(name: string, rawPrice: number): number {
   return rawPrice;
 }
 
