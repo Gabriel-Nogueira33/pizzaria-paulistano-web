@@ -42,6 +42,11 @@ import {
   resolveProductCategorySlug,
   type StoreCategory,
 } from '../lib/categories';
+import {
+  readCachedCatalogDocs,
+  writeCachedCatalogDocs,
+  type CachedCatalogDoc,
+} from '../lib/catalog-cache';
 import { useCart } from '../hooks/use-cart';
 import { PizzaModal, type FlavorOption, type PizzaProduct } from '../components/pizza-modal';
 import { FogazzaFamilyModal } from '../components/fogazza-family-modal';
@@ -909,25 +914,60 @@ export default function Home() {
     return () => unsubCategories();
   }, [mounted]);
 
+  // Catálogo com cache no navegador (lib/catalog-cache, TTL de 30 min):
+  // mostra primeiro o conteúdo em cache e só lê a coleção `products` do
+  // Firestore quando não há cache válido. Os documentos brutos ficam em
+  // memória (catalogDocsRef) e são reinterpretados quando as categorias
+  // mudam, sem nova leitura — antes, cada mudança de categoria relia a
+  // coleção inteira (~294 documentos) e o listener ficava aberto.
+  const catalogDocsRef = useRef<CachedCatalogDoc[] | null>(null);
+  const catalogLoadStartedRef = useRef(false);
+  const storeCategoriesRef = useRef(storeCategories);
+  useEffect(() => {
+    storeCategoriesRef.current = storeCategories;
+  });
   useEffect(() => {
     if (!mounted) return;
     const activeTenant = resolveTenantId();
+    const applyCatalogDocs = (docs: CachedCatalogDoc[]) => {
+      const snapshot = {
+        docs: docs.map((cachedDoc) => ({
+          id: cachedDoc.id,
+          data: () => cachedDoc.data as DocumentData,
+        })),
+      } as unknown as QuerySnapshot<DocumentData>;
+      setProducts(parseCatalogSnapshot(snapshot, activeTenant, storeCategoriesRef.current));
+      setCatalogStatus('ready');
+    };
+    if (catalogDocsRef.current) {
+      applyCatalogDocs(catalogDocsRef.current);
+      return;
+    }
+    const cachedDocs = readCachedCatalogDocs(activeTenant);
+    if (cachedDocs) {
+      catalogDocsRef.current = cachedDocs;
+      applyCatalogDocs(cachedDocs);
+      return;
+    }
+    if (catalogLoadStartedRef.current) return;
+    catalogLoadStartedRef.current = true;
     setCatalogStatus('loading');
-
-    const unsubscribe = onSnapshot(
-      collection(db, 'products'),
-      (snapshot) => {
-        setProducts(parseCatalogSnapshot(snapshot, activeTenant, storeCategories));
-        setCatalogStatus('ready');
-      },
-      (err) => {
-        console.error('[catalog] Erro na assinatura em tempo real:', err);
+    getDocs(collection(db, 'products'))
+      .then((snapshot) => {
+        const docs: CachedCatalogDoc[] = snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          data: docSnap.data() as Record<string, unknown>,
+        }));
+        catalogDocsRef.current = docs;
+        writeCachedCatalogDocs(activeTenant, docs);
+        applyCatalogDocs(docs);
+      })
+      .catch((err) => {
+        console.error('[catalog] Erro ao carregar catálogo:', err);
         fetchCatalog();
-      }
-    );
-
-    return () => unsubscribe();
+      });
   }, [mounted, storeCategories, fetchCatalog]);
+
 
   useEffect(() => {
     if (!mounted) return;
