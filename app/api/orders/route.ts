@@ -246,7 +246,7 @@ export async function POST(req: Request) {
     if (!result.valid || !result.coupon) {
       return badRequest(result.message);
     }
-    discountAmount = result.discountAmount;
+    if (result.coupon.firstOrderOnly && !phone) return badRequest('Para usar o cupom de primeira compra, informe seu telefone/WhatsApp para validar que é o seu primeiro pedido.'); discountAmount = result.discountAmount;
   }
   const clientDiscount = asInt(body.discountAmount);
   if (clientDiscount === null || clientDiscount !== discountAmount) {
