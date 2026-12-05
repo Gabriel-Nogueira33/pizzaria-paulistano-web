@@ -196,10 +196,6 @@ export async function POST(req: Request) {
         return badRequest('Um dos itens do pedido não foi encontrado no cardápio.');
       }
       let basePrice = product.price;
-      const normName = normalizeText(product.name);
-      // Mesma normalização de preço do cliente (app/page.tsx).
-      if (normName.includes('roleta') && basePrice === 4500) basePrice = 3500;
-      if (normName === 'esfiha carne' && basePrice === 250) basePrice = 350;
       if (price !== basePrice + additions) {
         return badRequest('O preço de um item não confere com o cardápio.');
       }
