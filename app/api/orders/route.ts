@@ -124,7 +124,7 @@ export async function POST(req: Request) {
     const map = new Map<string, number>();
     const snap = await db
       .collection('products')
-      .where('category', '==', originalCategory)
+      .where('tenantId', '==', tenantId).where('category', '==', originalCategory)
       .get();
     for (const docSnap of snap.docs) {
       const data = docSnap.data();
@@ -214,7 +214,7 @@ export async function POST(req: Request) {
   if (phone) {
     const priorSnap = await db
       .collection('orders')
-      .where('phone', '==', phone)
+      .where('tenantId', '==', tenantId).where('phone', '==', phone)
       .limit(100)
       .get();
     const prior = priorSnap.docs
