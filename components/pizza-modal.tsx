@@ -24,21 +24,8 @@ export interface FlavorOption {
   type: 'salgada' | 'doce';
 }
 
-const FLAVORS: FlavorOption[] = [
-  { id: 'mussarela', name: 'Mussarela', ingredients: 'Molho de tomate artesanal, mussarela farta, rodelas de tomate e orégano', priceGrande: 3699, priceBroto: 3100, type: 'salgada' },
-  { id: 'calabresa', name: 'Calabresa Acebolada', ingredients: 'Molho de tomate, calabresa fatiada defumada, cebola fresca e orégano', priceGrande: 3899, priceBroto: 3200, type: 'salgada' },
-  { id: 'portuguesa', name: 'Portuguesa Tradicional', ingredients: 'Presunto, mussarela, ovos, ervilha, cebola, azeitonas e orégano', priceGrande: 4490, priceBroto: 3600, type: 'salgada' },
-  { id: 'frango-catupiry', name: 'Frango com Catupiry', ingredients: 'Peito de frango desfiado temperado coberto com autêntico Catupiry', priceGrande: 4590, priceBroto: 3700, type: 'salgada' },
-  { id: 'marguerita', name: 'Marguerita Especial', ingredients: 'Mussarela, parmesão ralado, rodelas de tomate e manjericão fresco', priceGrande: 4190, priceBroto: 3400, type: 'salgada' },
-  { id: 'quatro-queijos', name: 'Quatro Queijos', ingredients: 'Mussarela, provolone, parmesão e gorgonzola cremoso', priceGrande: 4790, priceBroto: 3800, type: 'salgada' },
-  { id: 'paulistano', name: 'Moda Paulistano', ingredients: 'Calabresa moída, bacon crocante, mussarela, champignon e catupiry', priceGrande: 4990, priceBroto: 3990, type: 'salgada' },
-  { id: 'carne-seca', name: 'Carne Seca com Catupiry', ingredients: 'Carne seca desfiada na manteiga de garrafa, cebola e catupiry', priceGrande: 5290, priceBroto: 4190, type: 'salgada' },
-  { id: 'brigadeiro', name: 'Brigadeiro Gourmet', ingredients: 'Chocolate ao leite cremoso coberto com granulado belga', priceGrande: 4400, priceBroto: 3600, type: 'doce' },
-  { id: 'prestigio', name: 'Prestígio', ingredients: 'Chocolate ao leite derretido com coco ralado fresco', priceGrande: 4500, priceBroto: 3700, type: 'doce' },
-  { id: 'sensacao', name: 'Sensação', ingredients: 'Chocolate ao leite com morangos frescos selecionados', priceGrande: 4800, priceBroto: 3900, type: 'doce' },
-  { id: 'romeu-julieta', name: 'Romeu e Julieta', ingredients: 'Mussarela cremosa com goiabada cascão derretida', priceGrande: 4400, priceBroto: 3600, type: 'doce' },
-];
-
+/* Sabores e preços vêm do Firestore (fonte única); sem lista embutida. */ const FLAVORS: FlavorOption[] = [];
+  
 const DEFAULT_CRUST = { id: 'sem-borda', name: 'Sem borda', price: 0 };
 
 const SAVORY_CRUST_OPTIONS = [
