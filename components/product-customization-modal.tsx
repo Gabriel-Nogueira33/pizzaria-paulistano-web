@@ -55,9 +55,10 @@ const BARCA_OPTIONS: OptionGroup[] = [
     ].map((name) => ({ id: name.toLowerCase().replaceAll(' ', '-'), name, unitPrice: 0 })),
   },
   {
-    id: 'turbinar', name: 'Quer turbinar seu açaí?', min: 0, max: 1, mode: 'single',
+    id: 'turbinar', name: 'Quer turbinar seu açaí?', min: 1, max: 1, mode: 'single',
     options: [
-      { id: 'trufa-chocolate', name: 'Trufa de Chocolate', unitPrice: 300 },
+      { id: 'sem-adicionais', name: 'Sem adicionais', unitPrice: 0 },
+        { id: 'trufa-chocolate', name: 'Trufa de Chocolate', unitPrice: 300 },
       { id: 'banana', name: '+ Banana', unitPrice: 100 },
       { id: 'morango', name: '+ Morango', unitPrice: 100 },
       { id: 'extra-chocolate', name: 'Extra Chocolate', unitPrice: 300 },
@@ -97,9 +98,13 @@ const ICE_CREAM_OPTIONS: OptionGroup[] = [
   },
 ];
 
+// Açaí em copo/pote: mesmos adicionais da barca, sem o grupo de tamanho (o preço e o tamanho já são os do produto).
+const ACAI_CUP_OPTIONS: OptionGroup[] = BARCA_OPTIONS.filter((group) => group.id !== 'tamanho');
+
 const getOptionGroups = (product: ProductForCustomization) => {
   if (product.id === 'as2' || /barca/i.test(product.name)) return BARCA_OPTIONS;
   if (product.id === 'as3' || /roleta/i.test(product.name)) return ROLETTE_OPTIONS;
+  if (/açaí/i.test(product.name) || /acai/i.test(product.name)) return ACAI_CUP_OPTIONS;
   if (product.id === 'as4' || /sorvete\s+no\s+copo/i.test(product.name)) return ICE_CREAM_OPTIONS;
   return [];
 };
