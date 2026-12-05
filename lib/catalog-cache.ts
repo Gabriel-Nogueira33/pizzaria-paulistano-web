@@ -15,7 +15,7 @@
 
 export const CATALOG_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutos
 
-const CATALOG_CACHE_VERSION = 2;
+const CATALOG_CACHE_VERSION = 3;
 
 export interface CachedCatalogDoc {
   id: string;
