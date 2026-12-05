@@ -98,10 +98,10 @@ service cloud.firestore {
       allow read: if true;
     }
 
-    // Catálogo: leitura pública; escrita só de admin.
+    // Catálogo do tenant: leitura pública só do tenant (legado sem tenantId é paulistano); escrita só p/ admin do tenant.
     match /products/{productId} {
-      allow read, list: if true;
-      allow write: if isAdmin() && hasValidTenantId();
+      allow read, list: if isAdmin() || resource.data.get('tenantId', 'paulistano') == 'paulistano';
+      allow create: if isAdmin() && hasValidTenantId() && isAdminOf(incoming().get('tenantId', 'paulistano')); allow update: if isAdmin() && hasValidTenantId() && isAdminOf(resource.data.get('tenantId', 'paulistano')) && isAdminOf(incoming().get('tenantId', 'paulistano')); allow delete: if isAdmin() && isAdminOf(resource.data.get('tenantId', 'paulistano'));
     }
 
     // Pedidos: criação pelo cliente (modo legado) ou pelo servidor
