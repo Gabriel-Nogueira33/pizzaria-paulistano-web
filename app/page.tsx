@@ -125,12 +125,14 @@ const PIZZA_ORIGINAL_CATEGORIES = new Set([
   'Pizzas Grandes Salgadas',
 ]);
 
-// Product IDs that require ProductCustomizationModal (Barca, Roleta, Sorvete)
+// Product IDs that require ProductCustomizationModal (Barca, Roleta, Sorvete, Açaí)
 // When loading from Firestore these are detected by name pattern instead of hard-coded ids.
 const CUSTOM_MODAL_NAME_PATTERNS = [
   /barca/i,
   /roleta/i,
   /sorvete\s+no\s+copo/i,
+  /açaí/i,
+  /acai/i,
 ];
 
 // ---------------------------------------------------------------------------
