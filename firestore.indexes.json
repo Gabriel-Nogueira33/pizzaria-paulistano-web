@@ -18,7 +18,7 @@
       ]
     },
     {
-      "collectionGroup": "products",
+      "collectionGroup": "orders", "queryScope": "COLLECTION", "fields": [ { "fieldPath": "tenantId", "order": "ASCENDING" }, { "fieldPath": "phone", "order": "ASCENDING" } ] }, { "collectionGroup": "products",
       "queryScope": "COLLECTION",
       "fields": [
         { "fieldPath": "tenantId", "order": "ASCENDING" },
