@@ -536,9 +536,7 @@ function ProductCardImage({
       alt={alt}
       fill
       priority={priority}
-      loading={priority ? undefined : 'lazy'}
-      sizes={sizes}
-      unoptimized
+      loading={priority ? undefined : 'lazy'} sizes={sizes}
       placeholder="blur"
       blurDataURL={BLUR_DATA_URL}
       className={`object-cover ${className}`}
