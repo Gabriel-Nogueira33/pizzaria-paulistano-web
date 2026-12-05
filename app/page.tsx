@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
-import { collection, doc, getDocs, onSnapshot, query, setDoc, where, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, onSnapshot, query, setDoc, where, type QuerySnapshot, type DocumentData } from 'firebase/firestore';
 
 import {
   db,
@@ -507,7 +507,7 @@ async function loadCatalog(
   activeTenantId: string = DEFAULT_TENANT_ID,
   configuredCategories: StoreCategory[] = createDefaultCategories(activeTenantId)
 ): Promise<StoreProduct[]> {
-  const snapshot = await getDocs(collection(db, 'products'));
+  const snapshot = await getDocs(query(collection(db, 'products'), where('tenantId', '==', activeTenantId), limit(500)));
   return parseCatalogSnapshot(snapshot, activeTenantId, configuredCategories);
 }
 
@@ -954,7 +954,7 @@ export default function Home() {
     if (catalogLoadStartedRef.current) return;
     catalogLoadStartedRef.current = true;
     setCatalogStatus('loading');
-    getDocs(collection(db, 'products'))
+    getDocs(query(collection(db, 'products'), where('tenantId', '==', activeTenant), limit(500)))
       .then((snapshot) => {
         const docs: CachedCatalogDoc[] = snapshot.docs.map((docSnap) => ({
           id: docSnap.id,
