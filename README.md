@@ -1,8 +1,9 @@
 # Pizzaria Paulistano — Plataforma de Delivery
 
-Site de delivery completo para uma pizzaria real de São Paulo, com cardápio, carrinho, pagamento via Pix, painel do lojista, tela da cozinha (KDS) e exportação de dados para Power BI.
+Plataforma de delivery completa para pizzarias, com cardápio, carrinho, pagamento via Pix, painel do lojista, tela da cozinha (KDS) e exportação de dados para Power BI.
 
-**Loja:** Sorveteria e Pizzaria Paulistano — Av. Ângelo Cristianini, 967, Cidade Júlia, São Paulo (abre às 18h)
+Projeto de portfólio — demonstração, sem vínculo com o estabelecimento.
+
 **Demo ao vivo:** https://pizzaria-paulistano-web.vercel.app/
 
 ## Prints
@@ -13,7 +14,7 @@ Site de delivery completo para uma pizzaria real de São Paulo, com cardápio, c
 
 ## O que o site faz
 
-- **Cardápio digital** com 294 produtos reais em 11 categorias — pizzas por tamanho (broto e grande, até 3 sabores), fogazzas, esfihas, sorvetes, açaí, bebidas e mais
+- **Cardápio digital** com 294 produtos em 11 categorias — pizzas por tamanho (broto e grande, até 3 sabores), fogazzas, esfihas, sorvetes, açaí, bebidas e mais
 - **Carrinho** com adicionais, bordas, observações e cupons de desconto
 - **Pagamento via Pix** (QR Code e copia e cola), cartão e dinheiro
 - **Cashback de 5%** e programa de fidelidade vinculado ao WhatsApp ou CPF
