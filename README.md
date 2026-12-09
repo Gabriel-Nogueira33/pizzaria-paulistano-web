@@ -1,3 +1,5 @@
+![Pizzaria Paulistano — Plataforma de Delivery](docs/cover-pizzaria.jpg)
+
 # Pizzaria Paulistano — Plataforma de Delivery
 
 Plataforma de delivery completa para pizzarias, com cardápio, carrinho, pagamento via Pix, painel do lojista, tela da cozinha (KDS) e exportação de dados para Power BI.
